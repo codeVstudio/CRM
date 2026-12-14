@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+@theme {
+  --color-cv-bg: #f8fafc;
+  --color-cv-surface: #ffffff;
+  --color-cv-surface-hover: #f1f5f9;
+  --color-cv-surface-subtle: #f8fafc;
+  --color-cv-border: #e2e8f0;
+  --color-cv-border-subtle: #edf2f7;
+  
+  --color-cv-primary: #2563eb;
+  --color-cv-primary-hover: #1d4ed8;
+  --color-cv-primary-light: #eff6ff;
+  --color-cv-primary-border: #bfdbfe;
+  
+  --color-cv-brand-red: #e11d48;
+  --color-cv-brand-red-hover: #be123c;
+  --color-cv-brand-red-light: #fff1f2;
+  
+  --color-cv-text-primary: #0f172a;
+  --color-cv-text-secondary: #475569;
+  --color-cv-text-muted: #94a3b8;
+  
+  --color-cv-success: #10b981;
+  --color-cv-success-light: #ecfdf5;
+  --color-cv-success-border: #a7f3d0;
+  --color-cv-success-text: #047857;
+  
+  --color-cv-warning: #f59e0b;
+  --color-cv-warning-light: #fffbeb;
+  --color-cv-warning-border: #fde68a;
+  --color-cv-warning-text: #b45309;
+  
+  --color-cv-danger: #ef4444;
+  --color-cv-danger-light: #fef2f2;
+  --color-cv-danger-border: #fecaca;
+  --color-cv-danger-text: #b91c1c;
+
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background-color: var(--color-cv-bg);
+  color: var(--color-cv-text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Custom modern scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Enterprise table & card helper classes */
+.cv-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.04), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cv-card-hover:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 12px 0 rgba(15, 23, 42, 0.07);
+}
+
+.cv-input {
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+  border-radius: 0.5rem;
+  transition: all 0.15s ease-in-out;
+}
+.cv-input:focus {
+  border-color: #2563eb;
+  outline: 2px solid rgba(37, 99, 235, 0.18);
+  outline-offset: 0;
+}
