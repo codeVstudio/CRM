@@ -8,7 +8,7 @@ export interface User {
   is_admin: boolean;
   role: UserRole;
   modules: string[];
-  company_id?: number | null;
+  company_id?: number;
   phone?: string | null;
   avatar_url?: string | null;
   capacity_hours_per_week?: number;

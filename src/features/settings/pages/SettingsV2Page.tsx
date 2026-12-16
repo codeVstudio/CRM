@@ -1,0 +1,167 @@
+import { useEffect, useState, useCallback } from 'react';
+import { Save, Plus } from 'lucide-react';
+import { api } from '@/lib/api';
+import { useThemeStore } from '@/store/theme';
+import { useUiStore } from '@/store/ui';
+import type { PipelineStage } from '@/types/crm';
+import { PageHeader } from '@/components/layout';
+import { Button, Input, Tabs, Switch, useToastStore } from '@/components/ui';
+
+export function SettingsV2Page() {
+  const pushToast = useToastStore((s) => s.push);
+  const { theme, toggleTheme } = useThemeStore();
+  const { wallpaperDim, setWallpaperDim, companyName, accentColor, setBranding } = useUiStore();
+
+  const [tab, setTab] = useState('appearance');
+  const [nameDraft, setNameDraft] = useState(companyName);
+  const [accentDraft, setAccentDraft] = useState(accentColor);
+  const [taxRate, setTaxRate] = useState('18');
+  const [currency, setCurrency] = useState('INR');
+  const [stages, setStages] = useState<PipelineStage[]>([]);
+  const [newStageName, setNewStageName] = useState('');
+
+  const loadSettings = useCallback(async () => {
+    try {
+      const [sys, st] = await Promise.all([
+        api.get<Record<string, unknown>>('/settings-v2/system'),
+        api.get<PipelineStage[]>('/settings-v2/pipeline-stages'),
+      ]);
+      if (typeof sys.company_name === 'string') setNameDraft(sys.company_name);
+      if (typeof sys.accent_color === 'string') setAccentDraft(sys.accent_color);
+      if (typeof sys.default_tax_rate === 'number') setTaxRate(String(sys.default_tax_rate));
+      if (typeof sys.default_currency === 'string') setCurrency(sys.default_currency);
+      setStages(st);
+    } catch {
+      // ignore initial settings fetch failure
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadSettings();
+  }, [loadSettings]);
+
+  const saveAppearance = async () => {
+    setBranding({ companyName: nameDraft, accentColor: accentDraft, wallpaperDim });
+    await api.put('/settings-v2/system', {
+      category: 'appearance',
+      settings: {
+        company_name: nameDraft,
+        accent_color: accentDraft,
+        wallpaper_dim: wallpaperDim,
+        default_currency: currency,
+        default_tax_rate: Number(taxRate) || 18,
+      },
+    });
+    pushToast({ title: 'Workspace settings saved', variant: 'success' });
+  };
+
+  return (
+    <div className="space-y-6 pb-8">
+      <PageHeader
+        title="Workspace Settings"
+        subtitle="Configure appearance (wallpaper dim level, theme, accent), pipeline stages, scoring rules, and tax defaults."
+        actions={
+          <Button size="sm" icon={<Save size={14} />} onClick={() => void saveAppearance()}>
+            Save Changes
+          </Button>
+        }
+      />
+
+      <Tabs
+        activeTab={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'appearance', label: 'Appearance & Brand' },
+          { id: 'pipeline', label: 'Pipeline Stages' },
+          { id: 'finance', label: 'Tax & Currency' },
+        ]}
+      />
+
+      {tab === 'appearance' && (
+        <div className="cv-card p-6 space-y-6 max-w-2xl">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-semibold text-cv-text-primary">Dark Mode</p>
+              <p className="text-xs text-cv-text-muted">Switch between crisp white-blue light mode and deep navy dark mode.</p>
+            </div>
+            <Switch checked={theme === 'dark'} onChange={toggleTheme} />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex justify-between text-sm">
+              <span className="font-medium text-cv-text-primary">Wallpaper Dim Overlay</span>
+              <span className="font-mono text-cv-primary">{wallpaperDim}%</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={wallpaperDim}
+              onChange={(e) => setWallpaperDim(Number(e.target.value))}
+              className="w-full accent-[var(--cv-accent)] cursor-pointer"
+            />
+            <p className="text-xs text-cv-text-muted">
+              Controls the frosted dim overlay over the codeVstudio wallpaper (recommended 78–88%).
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input label="Workspace Name" value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} />
+            <Input label="Primary Accent Hex" type="color" value={accentDraft} onChange={(e) => setAccentDraft(e.target.value)} />
+          </div>
+        </div>
+      )}
+
+      {tab === 'pipeline' && (
+        <div className="cv-card p-6 space-y-4 max-w-2xl">
+          <div className="flex gap-2">
+            <div className="flex-1">
+              <Input placeholder="New stage name (e.g. Security Review)" value={newStageName} onChange={(e) => setNewStageName(e.target.value)} />
+            </div>
+            <Button
+              size="sm"
+              icon={<Plus size={14} />}
+              onClick={async () => {
+                if (!newStageName.trim()) return;
+                const slug = newStageName.toLowerCase().replace(/\s+/g, '_');
+                await api.post('/settings-v2/pipeline-stages', {
+                  name: newStageName,
+                  slug,
+                  order_index: stages.length + 1,
+                  probability: 50,
+                  color: '#0066FF',
+                  max_age_days: 10,
+                });
+                setNewStageName('');
+                pushToast({ title: 'Pipeline stage added', variant: 'success' });
+                void loadSettings();
+              }}
+            >
+              Add Stage
+            </Button>
+          </div>
+          <div className="space-y-2">
+            {stages.map((st) => (
+              <div key={st.id} className="flex items-center justify-between p-3 rounded-xl bg-cv-surface-subtle border border-cv-border text-sm">
+                <div className="flex items-center gap-2.5">
+                  <span className="h-3 w-3 rounded-full" style={{ backgroundColor: st.color }} />
+                  <span className="font-medium">{st.name}</span>
+                </div>
+                <span className="font-mono text-xs text-cv-text-muted">{st.probability}% · {st.max_age_days}d warn</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {tab === 'finance' && (
+        <div className="cv-card p-6 space-y-4 max-w-2xl">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input label="Default Currency" value={currency} onChange={(e) => setCurrency(e.target.value)} />
+            <Input label="Default GST / Tax Rate (%)" type="number" value={taxRate} onChange={(e) => setTaxRate(e.target.value)} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

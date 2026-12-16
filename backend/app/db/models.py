@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, JSON, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Boolean, JSON, DateTime, ForeignKey, Float
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from app.db.database import Base
@@ -14,6 +14,11 @@ class Company(Base):
     contact_name = Column(String, nullable=True)
     contact_email = Column(String, nullable=True)
     contact_phone = Column(String, nullable=True)
+    gstin = Column(String, nullable=True)
+    segment = Column(String, nullable=True)
+    tags = Column(JSON, default=list, nullable=True)
+    custom_fields = Column(JSON, default=dict, nullable=True)
+    status = Column(String, default="active", nullable=True)
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
@@ -29,7 +34,15 @@ class User(Base):
     hashed_password = Column(String, nullable=False)
     status = Column(String, default="registered", nullable=False) # registered, active, suspended, deactivated
     is_admin = Column(Boolean, default=False, nullable=False)
+    role = Column(String, default="client", nullable=False) # admin, sales, pm, developer, finance, client
     modules = Column(JSON, default=list, nullable=False) # list of module names allowed
+    phone = Column(String, nullable=True)
+    avatar_url = Column(String, nullable=True)
+    capacity_hours_per_week = Column(Integer, default=40, nullable=False)
+    hourly_rate = Column(Integer, default=2500, nullable=False)
+    two_factor_enabled = Column(Boolean, default=False, nullable=False)
+    reset_token = Column(String, nullable=True)
+    reset_token_expires = Column(DateTime(timezone=True), nullable=True)
     
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
     company = relationship("Company", back_populates="users")
@@ -54,9 +67,12 @@ class ProjectBrief(Base):
     
     status = Column(String, default="draft", nullable=False)
     admin_note = Column(String, nullable=True)
+    share_token = Column(String, unique=True, nullable=True, index=True)
+    currency = Column(String, default="INR", nullable=True)
+    goals = Column(String, nullable=True)
     
-    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
@@ -73,6 +89,10 @@ class Project(Base):
     
     status = Column(String, default="planned", nullable=False)
     priority = Column(String, default="medium", nullable=False)
+    health = Column(String, default="on_track", nullable=True)
+    budget = Column(Integer, default=0, nullable=True)
+    actual_cost = Column(Integer, default=0, nullable=True)
+    currency = Column(String, default="INR", nullable=True)
     
     start_date = Column(DateTime(timezone=True), nullable=True)
     deadline = Column(DateTime(timezone=True), nullable=True)
@@ -98,9 +118,12 @@ class Task(Base):
     priority = Column(String, default="medium", nullable=False)
     start_date = Column(DateTime(timezone=True), nullable=True)
     due_date = Column(DateTime(timezone=True), nullable=True)
+    reminder_at = Column(DateTime(timezone=True), nullable=True)
+    recurrence = Column(String, nullable=True)
     
-    project_id = Column(Integer, ForeignKey("projects.id"), nullable=False)
-    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    project_id = Column(Integer, ForeignKey("projects.id"), nullable=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
+    deal_id = Column(Integer, nullable=True)
     creator_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     assigned_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     
@@ -121,6 +144,9 @@ class Milestone(Base):
     due_date = Column(DateTime(timezone=True), nullable=True)
     status = Column(String, default="pending", nullable=False)
     display_order = Column(Integer, default=0, nullable=False)
+    amount = Column(Integer, default=0, nullable=True)
+    approved_by_client = Column(Boolean, default=False, nullable=True)
+    approved_at = Column(DateTime(timezone=True), nullable=True)
     
     project_id = Column(Integer, ForeignKey("projects.id"), nullable=False)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
@@ -181,6 +207,8 @@ class FileItem(Base):
     file_url = Column(String, nullable=False)
     size_bytes = Column(Integer, nullable=True)
     file_type = Column(String, nullable=True)
+    folder = Column(String, default="General", nullable=True)
+    access_level = Column(String, default="team", nullable=True)
     
     uploaded_by_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
@@ -199,6 +227,15 @@ class Proposal(Base):
     title = Column(String, nullable=False)
     content = Column(String, nullable=True)
     status = Column(String, default="draft", nullable=False) # draft, sent, accepted, rejected
+    version = Column(Integer, default=1, nullable=True)
+    currency = Column(String, default="INR", nullable=True)
+    line_items = Column(JSON, default=list, nullable=True)
+    milestones = Column(JSON, default=list, nullable=True)
+    total_amount = Column(Integer, default=0, nullable=True)
+    share_token = Column(String, unique=True, nullable=True, index=True)
+    signed_by = Column(String, nullable=True)
+    signed_at = Column(DateTime(timezone=True), nullable=True)
+    deal_id = Column(Integer, nullable=True)
     
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
     project_id = Column(Integer, ForeignKey("projects.id"), nullable=True)
@@ -218,6 +255,9 @@ class Contract(Base):
     title = Column(String, nullable=False)
     content = Column(String, nullable=True)
     status = Column(String, default="draft", nullable=False) # draft, sent, signed
+    version = Column(Integer, default=1, nullable=True)
+    renewal_date = Column(DateTime(timezone=True), nullable=True)
+    signed_by = Column(String, nullable=True)
     
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
     project_id = Column(Integer, ForeignKey("projects.id"), nullable=True)
@@ -237,9 +277,11 @@ class Invoice(Base):
     status = Column(String, default="draft", nullable=False) # draft, sent, paid, overdue
     due_date = Column(DateTime(timezone=True), nullable=True)
     
-    subtotal = Column(Integer, default=0, nullable=False) # store in cents
+    subtotal = Column(Integer, default=0, nullable=False) # store in smallest unit or whole INR
+    tax_rate = Column(Float, default=18.0, nullable=True)
     tax_amount = Column(Integer, default=0, nullable=False)
     total_amount = Column(Integer, default=0, nullable=False)
+    currency = Column(String, default="INR", nullable=True)
     line_items = Column(JSON, nullable=True)
     
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
@@ -315,6 +357,17 @@ class Lead(Base):
     
     lead_score = Column(Integer, nullable=True)
     score_explanation = Column(String, nullable=True)
+    score_breakdown = Column(JSON, default=list, nullable=True)
+    contact_name = Column(String, nullable=True)
+    email = Column(String, nullable=True)
+    phone = Column(String, nullable=True)
+    utm_source = Column(String, nullable=True)
+    utm_medium = Column(String, nullable=True)
+    utm_campaign = Column(String, nullable=True)
+    estimated_value = Column(Integer, default=0, nullable=True)
+    converted_company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
+    converted_deal_id = Column(Integer, nullable=True)
+    custom_fields = Column(JSON, default=dict, nullable=True)
     
     assigned_to = Column(Integer, ForeignKey("users.id"), nullable=True)
     notes = Column(String, nullable=True)
@@ -385,3 +438,307 @@ class OutreachDraft(Base):
     opportunity = relationship("Opportunity")
     proposal = relationship("Proposal")
     approver = relationship("User", foreign_keys=[approved_by])
+
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    token = Column(String, unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    revoked = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class ApiKey(Base):
+    __tablename__ = "api_keys"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    key_prefix = Column(String, nullable=False)
+    key_hash = Column(String, unique=True, nullable=False)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class SystemSetting(Base):
+    __tablename__ = "system_settings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    category = Column(String, nullable=False, index=True)  # appearance, finance, scoring, general
+    key = Column(String, unique=True, nullable=False, index=True)
+    value = Column(JSON, nullable=True)
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())
+
+
+class PipelineStage(Base):
+    __tablename__ = "pipeline_stages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    slug = Column(String, unique=True, nullable=False)
+    order_index = Column(Integer, default=0, nullable=False)
+    probability = Column(Integer, default=20, nullable=False)
+    color = Column(String, default="#0066FF", nullable=False)
+    max_age_days = Column(Integer, default=14, nullable=False)
+    is_won = Column(Boolean, default=False, nullable=False)
+    is_lost = Column(Boolean, default=False, nullable=False)
+
+
+class LeadScoringRule(Base):
+    __tablename__ = "lead_scoring_rules"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    field = Column(String, nullable=False)
+    operator = Column(String, default="exists", nullable=False)  # exists, contains, gte
+    value = Column(String, nullable=True)
+    points = Column(Integer, default=10, nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)
+
+
+class CustomFieldDefinition(Base):
+    __tablename__ = "custom_field_definitions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    entity_type = Column(String, nullable=False, index=True)  # lead, company, contact, deal, project
+    name = Column(String, nullable=False)
+    label = Column(String, nullable=False)
+    field_type = Column(String, default="text", nullable=False)
+    options = Column(JSON, default=list, nullable=True)
+    required = Column(Boolean, default=False, nullable=False)
+
+
+class SavedView(Base):
+    __tablename__ = "saved_views"
+
+    id = Column(Integer, primary_key=True, index=True)
+    entity_type = Column(String, nullable=False, index=True)
+    name = Column(String, nullable=False)
+    filters = Column(JSON, default=dict, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class Contact(Base):
+    __tablename__ = "contacts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=True, index=True)
+    name = Column(String, nullable=False)
+    email = Column(String, nullable=False, index=True)
+    phone = Column(String, nullable=True)
+    title = Column(String, nullable=True)
+    is_primary = Column(Boolean, default=False, nullable=False)
+    tags = Column(JSON, default=list, nullable=False)
+    segment = Column(String, nullable=True)
+    custom_fields = Column(JSON, default=dict, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    company = relationship("Company", backref="contacts")
+
+
+class Deal(Base):
+    __tablename__ = "deals"
+
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String, nullable=False)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=True, index=True)
+    contact_id = Column(Integer, ForeignKey("contacts.id"), nullable=True)
+    owner_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    stage = Column(String, default="discovery", nullable=False, index=True)
+    value = Column(Integer, default=0, nullable=False)
+    currency = Column(String, default="INR", nullable=False)
+    probability = Column(Integer, default=25, nullable=False)
+    expected_close_date = Column(DateTime(timezone=True), nullable=True)
+    win_loss_reason = Column(String, nullable=True)
+    stage_entered_at = Column(DateTime(timezone=True), server_default=func.now())
+    last_activity_at = Column(DateTime(timezone=True), server_default=func.now())
+    custom_fields = Column(JSON, default=dict, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    company = relationship("Company", backref="deals")
+    contact = relationship("Contact", backref="deals")
+    owner = relationship("User", foreign_keys=[owner_id])
+
+
+class Activity(Base):
+    __tablename__ = "activities"
+
+    id = Column(Integer, primary_key=True, index=True)
+    entity_type = Column(String, nullable=False, index=True)  # company, deal, lead, project
+    entity_id = Column(Integer, nullable=False, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=True, index=True)
+    activity_type = Column(String, default="note", nullable=False)  # call, email, meeting, note, system
+    subject = Column(String, nullable=False)
+    body = Column(String, nullable=True)
+    mentions = Column(JSON, default=list, nullable=False)
+    attachments = Column(JSON, default=list, nullable=False)
+    actor_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    occurred_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    actor = relationship("User", foreign_keys=[actor_id])
+
+
+class TimeEntry(Base):
+    __tablename__ = "time_entries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"), nullable=False, index=True)
+    task_id = Column(Integer, ForeignKey("tasks.id"), nullable=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    hours = Column(Float, nullable=False)
+    billable = Column(Boolean, default=True, nullable=False)
+    notes = Column(String, nullable=True)
+    logged_date = Column(DateTime(timezone=True), server_default=func.now())
+
+    project = relationship("Project", backref="time_entries")
+    user = relationship("User", foreign_keys=[user_id])
+
+
+class Retainer(Base):
+    __tablename__ = "retainers"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False, index=True)
+    title = Column(String, nullable=False)
+    amount = Column(Integer, nullable=False)
+    currency = Column(String, default="INR", nullable=False)
+    billing_cycle = Column(String, default="monthly", nullable=False)  # monthly, quarterly, annual
+    next_invoice_date = Column(DateTime(timezone=True), nullable=True)
+    status = Column(String, default="active", nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    company = relationship("Company", backref="retainers")
+
+
+class Expense(Base):
+    __tablename__ = "expenses"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"), nullable=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
+    category = Column(String, nullable=False)
+    description = Column(String, nullable=False)
+    amount = Column(Integer, nullable=False)
+    currency = Column(String, default="INR", nullable=False)
+    incurred_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class RetentionRecord(Base):
+    __tablename__ = "retention_records"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False, index=True)
+    contract_id = Column(Integer, ForeignKey("contracts.id"), nullable=True)
+    kind = Column(String, default="renewal", nullable=False)  # renewal, maintenance, upsell, nps
+    title = Column(String, nullable=False)
+    renewal_date = Column(DateTime(timezone=True), nullable=True)
+    arr_value = Column(Integer, default=0, nullable=False)
+    nps_score = Column(Integer, nullable=True)
+    feedback = Column(String, nullable=True)
+    status = Column(String, default="upcoming", nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    company = relationship("Company", backref="retention_records")
+
+
+class CalendarEvent(Base):
+    __tablename__ = "calendar_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String, nullable=False)
+    event_type = Column(String, default="meeting", nullable=False)
+    start_at = Column(DateTime(timezone=True), nullable=False)
+    end_at = Column(DateTime(timezone=True), nullable=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
+    project_id = Column(Integer, ForeignKey("projects.id"), nullable=True)
+    owner_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    external_id = Column(String, nullable=True)  # Google Calendar stub ID
+    notes = Column(String, nullable=True)
+
+
+class AutomationWorkflow(Base):
+    __tablename__ = "automation_workflows"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    trigger_event = Column(String, nullable=False)
+    conditions = Column(JSON, default=list, nullable=False)
+    actions = Column(JSON, default=list, nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)
+    run_count = Column(Integer, default=0, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class AutomationRun(Base):
+    __tablename__ = "automation_runs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    workflow_id = Column(Integer, ForeignKey("automation_workflows.id"), nullable=False)
+    status = Column(String, default="success", nullable=False)
+    payload = Column(JSON, default=dict, nullable=False)
+    executed_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class EmailTemplate(Base):
+    __tablename__ = "email_templates"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    subject = Column(String, nullable=False)
+    body = Column(String, nullable=False)
+    category = Column(String, default="sales", nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class EmailSequence(Base):
+    __tablename__ = "email_sequences"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    steps = Column(JSON, default=list, nullable=False)
+    sent_count = Column(Integer, default=0, nullable=False)
+    open_count = Column(Integer, default=0, nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    title = Column(String, nullable=False)
+    body = Column(String, nullable=False)
+    category = Column(String, default="system", nullable=False)
+    link = Column(String, nullable=True)
+    is_read = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class NotificationPreference(Base):
+    __tablename__ = "notification_preferences"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), unique=True, nullable=False)
+    in_app = Column(Boolean, default=True, nullable=False)
+    email_digest = Column(Boolean, default=True, nullable=False)
+    deal_alerts = Column(Boolean, default=True, nullable=False)
+    invoice_alerts = Column(Boolean, default=True, nullable=False)
+
+
+class SavedReport(Base):
+    __tablename__ = "saved_reports"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    report_type = Column(String, nullable=False)
+    config = Column(JSON, default=dict, nullable=False)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

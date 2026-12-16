@@ -1,33 +1,30 @@
 import { create } from 'zustand';
-
-interface User {
-  id: number;
-  email: string;
-  name: string;
-  status: string;
-  is_admin: boolean;
-  modules: string[];
-  company_id?: number;
-}
+import type { User } from '@/types/crm';
 
 interface AuthState {
   token: string | null;
+  refreshToken: string | null;
   user: User | null;
-  setAuth: (token: string, user: User) => void;
+  setAuth: (token: string, user: User, refreshToken?: string | null) => void;
   logout: () => void;
   updateUser: (user: User) => void;
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
   token: localStorage.getItem('token'),
+  refreshToken: localStorage.getItem('refresh_token'),
   user: null,
-  setAuth: (token, user) => {
+  setAuth: (token, user, refreshToken) => {
     localStorage.setItem('token', token);
-    set({ token, user });
+    if (refreshToken) {
+      localStorage.setItem('refresh_token', refreshToken);
+    }
+    set({ token, user, refreshToken: refreshToken ?? localStorage.getItem('refresh_token') });
   },
   logout: () => {
     localStorage.removeItem('token');
-    set({ token: null, user: null });
+    localStorage.removeItem('refresh_token');
+    set({ token: null, refreshToken: null, user: null });
   },
   updateUser: (user) => set({ user }),
 }));

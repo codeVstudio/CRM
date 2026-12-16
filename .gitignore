@@ -54,3 +54,7 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# Local SQLite DB
+*.db
+*.sqlite3

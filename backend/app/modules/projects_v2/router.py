@@ -1,0 +1,110 @@
+from datetime import datetime, timezone
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+from app.db.database import get_db
+from app.db.models import Project, Milestone, TimeEntry, Company, User
+from app.api import deps
+from app.shared.audit import record_audit_log
+
+router = APIRouter()
+
+
+class TimeEntryPayload(BaseModel):
+    task_id: Optional[int] = None
+    hours: float
+    billable: bool = True
+    notes: Optional[str] = None
+
+
+@router.get("")
+def list_projects_v2(db: Session = Depends(get_db), _: User = Depends(deps.get_current_active_user)):
+    rows = db.query(Project).order_by(Project.created_at.desc()).all()
+    out = []
+    for p in rows:
+        comp = db.query(Company).filter(Company.id == p.company_id).first()
+        hours = sum(te.hours for te in db.query(TimeEntry).filter(TimeEntry.project_id == p.id).all())
+        out.append({
+            "id": p.id,
+            "company_id": p.company_id,
+            "company_name": comp.name if comp else None,
+            "title": p.name,
+            "description": p.description,
+            "status": p.status,
+            "health": p.health or "on_track",
+            "budget": p.budget or 0,
+            "actual_cost": p.actual_cost or 0,
+            "logged_hours": round(hours, 1),
+            "currency": p.currency or "INR",
+            "start_date": p.start_date,
+            "due_date": p.deadline,
+            "created_at": p.created_at,
+        })
+    return out
+
+
+@router.get("/{project_id}/time")
+def list_project_time(project_id: int, db: Session = Depends(get_db), _: User = Depends(deps.get_current_active_user)):
+    entries = db.query(TimeEntry).filter(TimeEntry.project_id == project_id).order_by(TimeEntry.logged_date.desc()).all()
+    out = []
+    for e in entries:
+        u = db.query(User).filter(User.id == e.user_id).first()
+        out.append({
+            "id": e.id,
+            "project_id": e.project_id,
+            "task_id": e.task_id,
+            "user_id": e.user_id,
+            "user_name": u.name if u else "Member",
+            "hours": e.hours,
+            "billable": e.billable,
+            "notes": e.notes,
+            "logged_date": e.logged_date,
+        })
+    return out
+
+
+@router.post("/{project_id}/time")
+def log_project_time(
+    project_id: int,
+    payload: TimeEntryPayload,
+    db: Session = Depends(get_db),
+    user: User = Depends(deps.get_current_active_user),
+):
+    proj = db.query(Project).filter(Project.id == project_id).first()
+    if not proj:
+        raise HTTPException(status_code=404, detail="Project not found")
+    entry = TimeEntry(
+        project_id=project_id,
+        task_id=payload.task_id,
+        user_id=user.id,
+        hours=payload.hours,
+        billable=payload.billable,
+        notes=payload.notes,
+    )
+    db.add(entry)
+    cost_delta = int(payload.hours * (user.hourly_rate or 2500))
+    proj.actual_cost = (proj.actual_cost or 0) + cost_delta
+    if proj.budget and proj.actual_cost > proj.budget:
+        proj.health = "at_risk"
+    record_audit_log(db, actor_id=user.id, action="log_time", entity_type="project", entity_id=project_id, details={"hours": payload.hours})
+    db.commit()
+    db.refresh(entry)
+    return entry
+
+
+@router.post("/milestones/{milestone_id}/approve")
+def approve_milestone(
+    milestone_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(deps.get_current_active_user),
+):
+    ms = db.query(Milestone).filter(Milestone.id == milestone_id).first()
+    if not ms:
+        raise HTTPException(status_code=404, detail="Milestone not found")
+    ms.approved_by_client = True
+    ms.approved_at = datetime.now(timezone.utc)
+    ms.status = "completed"
+    record_audit_log(db, actor_id=user.id, action="approve_milestone", entity_type="milestone", entity_id=ms.id, company_id=ms.company_id)
+    db.commit()
+    return {"id": ms.id, "approved_by_client": True, "status": ms.status}

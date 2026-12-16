@@ -1,53 +1,79 @@
 from typing import Optional, List
-from pydantic import BaseModel, EmailStr, field_validator, ConfigDict
 from datetime import datetime
+from pydantic import BaseModel, EmailStr, field_validator, ConfigDict
 
 VALID_STATUSES = {"registered", "active", "suspended", "deactivated"}
+VALID_ROLES = {"admin", "sales", "pm", "developer", "finance", "client"}
 VALID_MODULES = {
-    "Overview", "User Management", "Acquisition", "Clients", 
-    "Projects", "Messages", "Files", "Finance", "Team", 
-    "Analytics", "Settings", "Audit Logs"
+    "Overview", "User Management", "Acquisition", "Clients",
+    "Projects", "Messages", "Files", "Finance", "Team",
+    "Analytics", "Settings", "Audit Logs",
 }
+
 
 class UserBase(BaseModel):
     email: EmailStr
     name: str
 
+
 class UserCreate(UserBase):
     password: str
+    role: Optional[str] = "client"
+
 
 class UserUpdate(BaseModel):
     status: Optional[str] = None
     is_admin: Optional[bool] = None
+    role: Optional[str] = None
     modules: Optional[List[str]] = None
+    capacity_hours_per_week: Optional[int] = None
+    hourly_rate: Optional[int] = None
 
-    @field_validator('status')
-    def validate_status(cls, v):
+    @field_validator("status")
+    @classmethod
+    def validate_status(cls, v: Optional[str]) -> Optional[str]:
         if v is not None and v not in VALID_STATUSES:
             raise ValueError(f"Invalid status. Must be one of: {VALID_STATUSES}")
         return v
-        
-    @field_validator('modules')
-    def validate_modules(cls, v):
+
+    @field_validator("role")
+    @classmethod
+    def validate_role(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and v not in VALID_ROLES:
+            raise ValueError(f"Invalid role. Must be one of: {VALID_ROLES}")
+        return v
+
+    @field_validator("modules")
+    @classmethod
+    def validate_modules(cls, v: Optional[List[str]]) -> Optional[List[str]]:
         if v is not None:
             invalid = set(v) - VALID_MODULES
             if invalid:
                 raise ValueError(f"Invalid modules: {invalid}")
         return v
 
+
 class UserInDBBase(UserBase):
     id: int
     status: str
     is_admin: bool
+    role: str = "client"
     modules: List[str]
     company_id: Optional[int] = None
+    phone: Optional[str] = None
+    capacity_hours_per_week: int = 40
+    hourly_rate: int = 2500
+    two_factor_enabled: bool = False
     created_at: datetime
-    
+
     model_config = ConfigDict(from_attributes=True)
+
 
 class UserResponse(UserInDBBase):
     pass
 
+
 class Token(BaseModel):
     access_token: str
+    refresh_token: Optional[str] = None
     token_type: str

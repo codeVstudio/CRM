@@ -1,61 +1,100 @@
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import { Dashboard } from './pages/Dashboard';
-import { Login } from './pages/Login';
-import { Register } from './pages/Register';
-import { UserManagement } from './pages/UserManagement';
-import { CompanyProfile } from './pages/CompanyProfile';
-import { Clients } from './pages/Clients';
-import { ProjectBriefs } from './pages/ProjectBriefs';
-import { Projects } from './pages/Projects';
-import { ProjectDetails } from './pages/ProjectDetails';
-import { Messages } from './pages/Messages';
-import { Files } from './pages/Files';
-import { Finance } from './pages/Finance';
-import { Team } from './pages/Team';
-import { Analytics } from './pages/Analytics';
-import { AuditLogs } from './pages/AuditLogs';
-import { Settings } from './pages/Settings';
-import { AcquisitionDashboard } from './pages/AcquisitionDashboard';
-import { Leads } from './pages/Leads';
-import { LeadDetails } from './pages/LeadDetails';
-import { ClientThread } from './pages/ClientThread';
-import { ProtectedRoute } from './components/layout/ProtectedRoute';
+import { ProtectedRoute } from '@/components/layout';
+import { LoadingScreen } from '@/components/feedback';
+import { LoginPage, RegisterPage, ForgotPasswordPage } from '@/features/auth';
+import { PublicLeadFormPage } from '@/features/leads';
+import { PublicBriefPage } from '@/features/briefs';
+import { PublicProposalPage } from '@/features/proposals';
+
+const PulseHomePage = lazy(() => import('@/features/home').then((m) => ({ default: m.PulseHomePage })));
+const LeadsPage = lazy(() => import('@/features/leads').then((m) => ({ default: m.LeadsPage })));
+const CompaniesPage = lazy(() => import('@/features/companies').then((m) => ({ default: m.CompaniesPage })));
+const ContactsPage = lazy(() => import('@/features/contacts').then((m) => ({ default: m.ContactsPage })));
+const PipelinePage = lazy(() => import('@/features/deals').then((m) => ({ default: m.PipelinePage })));
+const ActivitiesPage = lazy(() => import('@/features/activities').then((m) => ({ default: m.ActivitiesPage })));
+const TasksPage = lazy(() => import('@/features/tasks').then((m) => ({ default: m.TasksPage })));
+const ClientThreadPage = lazy(() => import('@/features/client-thread').then((m) => ({ default: m.ClientThreadPage })));
+const BriefsPage = lazy(() => import('@/features/briefs').then((m) => ({ default: m.BriefsPage })));
+const ProposalsPage = lazy(() => import('@/features/proposals').then((m) => ({ default: m.ProposalsPage })));
+const ProjectsV2Page = lazy(() => import('@/features/projects').then((m) => ({ default: m.ProjectsV2Page })));
+const FinanceV2Page = lazy(() => import('@/features/finance').then((m) => ({ default: m.FinanceV2Page })));
+const ContractsPage = lazy(() => import('@/features/contracts').then((m) => ({ default: m.ContractsPage })));
+const ClientPortalPage = lazy(() => import('@/features/client-portal').then((m) => ({ default: m.ClientPortalPage })));
+const RetentionPage = lazy(() => import('@/features/retention').then((m) => ({ default: m.RetentionPage })));
+const CalendarPage = lazy(() => import('@/features/calendar').then((m) => ({ default: m.CalendarPage })));
+const AutomationsPage = lazy(() => import('@/features/automations').then((m) => ({ default: m.AutomationsPage })));
+const EmailsPage = lazy(() => import('@/features/emails').then((m) => ({ default: m.EmailsPage })));
+const NotificationsPage = lazy(() => import('@/features/notifications').then((m) => ({ default: m.NotificationsPage })));
+const AnalyticsV2Page = lazy(() => import('@/features/analytics').then((m) => ({ default: m.AnalyticsV2Page })));
+const TeamCapacityPage = lazy(() => import('@/features/team').then((m) => ({ default: m.TeamCapacityPage })));
+const AdminSecurityPage = lazy(() => import('@/features/admin').then((m) => ({ default: m.AdminSecurityPage })));
+const SettingsV2Page = lazy(() => import('@/features/settings').then((m) => ({ default: m.SettingsV2Page })));
+const AiAssistPage = lazy(() => import('@/features/ai-assist').then((m) => ({ default: m.AiAssistPage })));
+
+// Existing detail/collaboration pages preserved cleanly
+const ProjectDetails = lazy(() => import('./pages/ProjectDetails').then((m) => ({ default: m.ProjectDetails })));
+const Messages = lazy(() => import('./pages/Messages').then((m) => ({ default: m.Messages })));
+const Files = lazy(() => import('./pages/Files').then((m) => ({ default: m.Files })));
+const CompanyProfile = lazy(() => import('./pages/CompanyProfile').then((m) => ({ default: m.CompanyProfile })));
+const LeadDetails = lazy(() => import('./pages/LeadDetails').then((m) => ({ default: m.LeadDetails })));
 
 function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        
-        <Route element={<ProtectedRoute />}>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/company-profile" element={<CompanyProfile />} />
-          <Route path="/project-briefs" element={<ProjectBriefs />} />
-          <Route path="/projects" element={<Projects />} />
-          <Route path="/projects/:id" element={<ProjectDetails />} />
-          <Route path="/messages" element={<Messages />} />
-          <Route path="/files" element={<Files />} />
-          <Route path="/finance" element={<Finance />} />
-          <Route path="/team" element={<Team />} />
-          <Route path="/analytics" element={<Analytics />} />
-          <Route path="/audit-logs" element={<AuditLogs />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/clients/:id/thread" element={<ClientThread />} />
-        </Route>
-        
-        <Route element={<ProtectedRoute adminOnly={true} />}>
-          <Route path="/clients" element={<Clients />} />
-          <Route path="/acquisition" element={<AcquisitionDashboard />} />
-          <Route path="/acquisition/discovery" element={<AcquisitionDashboard />} />
-          <Route path="/acquisition/leads" element={<Leads />} />
-          <Route path="/acquisition/leads/:id" element={<LeadDetails />} />
-        </Route>
-        
-        <Route element={<ProtectedRoute adminOnly={true} />}>
-          <Route path="/users" element={<UserManagement />} />
-        </Route>
-      </Routes>
+      <Suspense fallback={<LoadingScreen />}>
+        <Routes>
+          {/* Public Auth & Shareable Intake Forms */}
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/public/lead-form" element={<PublicLeadFormPage />} />
+          <Route path="/public/brief/:token" element={<PublicBriefPage />} />
+          <Route path="/public/proposal/:token" element={<PublicProposalPage />} />
+
+          {/* Authenticated Workspace */}
+          <Route element={<ProtectedRoute />}>
+            <Route path="/" element={<PulseHomePage />} />
+            <Route path="/portal" element={<ClientPortalPage />} />
+            <Route path="/company-profile" element={<CompanyProfile />} />
+            <Route path="/leads" element={<LeadsPage />} />
+            <Route path="/clients" element={<CompaniesPage />} />
+            <Route path="/clients/:id/thread" element={<ClientThreadPage />} />
+            <Route path="/contacts" element={<ContactsPage />} />
+            <Route path="/deals" element={<PipelinePage />} />
+            <Route path="/activities" element={<ActivitiesPage />} />
+            <Route path="/tasks" element={<TasksPage />} />
+            <Route path="/project-briefs" element={<BriefsPage />} />
+            <Route path="/proposals" element={<ProposalsPage />} />
+            <Route path="/projects" element={<ProjectsV2Page />} />
+            <Route path="/projects/:id" element={<ProjectDetails />} />
+            <Route path="/contracts" element={<ContractsPage />} />
+            <Route path="/finance" element={<FinanceV2Page />} />
+            <Route path="/retention" element={<RetentionPage />} />
+            <Route path="/messages" element={<Messages />} />
+            <Route path="/files" element={<Files />} />
+            <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/automations" element={<AutomationsPage />} />
+            <Route path="/emails" element={<EmailsPage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/analytics" element={<AnalyticsV2Page />} />
+            <Route path="/team" element={<TeamCapacityPage />} />
+            <Route path="/settings" element={<SettingsV2Page />} />
+            <Route path="/ai-assist" element={<AiAssistPage />} />
+
+            {/* Legacy route aliases preserved */}
+            <Route path="/acquisition" element={<AnalyticsV2Page />} />
+            <Route path="/acquisition/discovery" element={<LeadsPage />} />
+            <Route path="/acquisition/leads" element={<LeadsPage />} />
+            <Route path="/acquisition/leads/:id" element={<LeadDetails />} />
+            <Route path="/audit-logs" element={<AdminSecurityPage />} />
+          </Route>
+
+          <Route element={<ProtectedRoute adminOnly />}>
+            <Route path="/users" element={<AdminSecurityPage />} />
+          </Route>
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }
