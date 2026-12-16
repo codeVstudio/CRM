@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '../store/auth';
 import { MetricCard } from '../components/ui/MetricCard';
+import { PulseFeed } from '../components/PulseFeed';
 
 export function Dashboard() {
   const { user, token } = useAuthStore();
@@ -251,12 +252,12 @@ export function Dashboard() {
             <div className="w-8 h-8 rounded-full bg-amber-50 text-amber-500 flex items-center justify-center shrink-0">
               <Sun size={20} className="animate-spin-slow" />
             </div>
-            <h1 className="text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight">
+            <h1 className="text-2xl lg:text-3xl font-bold text-cv-text-primary tracking-tight">
               {greeting}, {firstName}
             </h1>
           </div>
-          <p className="text-slate-500 text-sm mt-1 ml-10">
-            Here's what's happening across CodeVStudio today.
+          <p className="text-cv-text-secondary text-sm mt-1 ml-10">
+            Here&apos;s what&apos;s happening across codevstudio today.
           </p>
         </div>
 
@@ -318,6 +319,9 @@ export function Dashboard() {
           </div>
         </div>
       </div>
+
+      {/* Pulse Daily Focus Feed */}
+      <PulseFeed />
 
       {/* 2. Four Top KPI Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">

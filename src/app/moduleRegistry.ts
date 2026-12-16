@@ -1,0 +1,75 @@
+import {
+  Home,
+  Target,
+  Building2,
+  Contact,
+  Kanban,
+  Activity,
+  CheckSquare,
+  GitBranch,
+  FolderOpen,
+  FileSignature,
+  Briefcase,
+  IndianRupee,
+  ScrollText,
+  Globe,
+  RefreshCw,
+  MessageSquare,
+  FileText,
+  Calendar,
+  Workflow,
+  Mail,
+  Bell,
+  BarChart3,
+  Users,
+  ShieldCheck,
+  Settings,
+  Sparkles,
+  type LucideIcon,
+} from 'lucide-react';
+
+export type NavGroupKey = 'WORKSPACE' | 'CRM & PIPELINE' | 'DELIVERY & FINANCE' | 'AUTOMATION' | 'ADMIN';
+
+export interface ModuleRegistryItem {
+  id: string;
+  label: string;
+  path: string;
+  group: NavGroupKey;
+  icon: LucideIcon;
+  shortcut?: string;
+  showInNav?: boolean;
+  keywords?: string;
+}
+
+export const MODULE_REGISTRY: ModuleRegistryItem[] = [
+  { id: 'home', label: 'Pulse', path: '/', group: 'WORKSPACE', icon: Home, shortcut: 'G H', showInNav: true, keywords: 'dashboard home pulse focus' },
+  { id: 'client-portal', label: 'Client Portal', path: '/portal', group: 'WORKSPACE', icon: Globe, showInNav: true, keywords: 'portal client view' },
+  { id: 'calendar', label: 'Calendar', path: '/calendar', group: 'WORKSPACE', icon: Calendar, showInNav: true, keywords: 'meetings schedule deadlines' },
+  { id: 'notifications', label: 'Notifications', path: '/notifications', group: 'WORKSPACE', icon: Bell, showInNav: true, keywords: 'alerts inbox' },
+
+  { id: 'leads', label: 'Leads', path: '/leads', group: 'CRM & PIPELINE', icon: Target, shortcut: 'G L', showInNav: true, keywords: 'inbound outbound scoring dedupe' },
+  { id: 'companies', label: 'Clients & Companies', path: '/clients', group: 'CRM & PIPELINE', icon: Building2, shortcut: 'G C', showInNav: true, keywords: 'accounts organizations' },
+  { id: 'contacts', label: 'Contacts', path: '/contacts', group: 'CRM & PIPELINE', icon: Contact, showInNav: true, keywords: 'people stakeholders' },
+  { id: 'deals', label: 'Pipeline', path: '/deals', group: 'CRM & PIPELINE', icon: Kanban, shortcut: 'G D', showInNav: true, keywords: 'kanban opportunities forecast' },
+  { id: 'client-thread', label: 'Client Thread', path: '/clients/1/thread', group: 'CRM & PIPELINE', icon: GitBranch, showInNav: true, keywords: 'timeline lifecycle' },
+  { id: 'activities', label: 'Activities', path: '/activities', group: 'CRM & PIPELINE', icon: Activity, showInNav: true, keywords: 'calls emails notes meetings' },
+  { id: 'tasks', label: 'Tasks', path: '/tasks', group: 'CRM & PIPELINE', icon: CheckSquare, shortcut: 'G T', showInNav: true, keywords: 'todos reminders recurring' },
+
+  { id: 'briefs', label: 'Project Briefs', path: '/project-briefs', group: 'DELIVERY & FINANCE', icon: FolderOpen, showInNav: true, keywords: 'intake scope' },
+  { id: 'proposals', label: 'Proposals', path: '/proposals', group: 'DELIVERY & FINANCE', icon: FileSignature, showInNav: true, keywords: 'quotes e-sign' },
+  { id: 'projects', label: 'Projects', path: '/projects', group: 'DELIVERY & FINANCE', icon: Briefcase, shortcut: 'G P', showInNav: true, keywords: 'milestones time tracking deliverables' },
+  { id: 'contracts', label: 'Contracts', path: '/contracts', group: 'DELIVERY & FINANCE', icon: ScrollText, showInNav: true, keywords: 'agreements renewals' },
+  { id: 'finance', label: 'Finance', path: '/finance', group: 'DELIVERY & FINANCE', icon: IndianRupee, shortcut: 'G F', showInNav: true, keywords: 'invoices retainers payments expenses gst' },
+  { id: 'retention', label: 'Retention & NPS', path: '/retention', group: 'DELIVERY & FINANCE', icon: RefreshCw, showInNav: true, keywords: 'renewals upsell nps' },
+  { id: 'messages', label: 'Messages', path: '/messages', group: 'DELIVERY & FINANCE', icon: MessageSquare, showInNav: true, keywords: 'chat threads' },
+  { id: 'files', label: 'Files', path: '/files', group: 'DELIVERY & FINANCE', icon: FileText, showInNav: true, keywords: 'documents folders' },
+
+  { id: 'automations', label: 'Automations', path: '/automations', group: 'AUTOMATION', icon: Workflow, showInNav: true, keywords: 'workflows triggers actions' },
+  { id: 'emails', label: 'Email Sequences', path: '/emails', group: 'AUTOMATION', icon: Mail, showInNav: true, keywords: 'templates campaigns' },
+  { id: 'analytics', label: 'Analytics', path: '/analytics', group: 'AUTOMATION', icon: BarChart3, showInNav: true, keywords: 'reports forecast velocity' },
+  { id: 'ai-assist', label: 'AI Studio', path: '/ai-assist', group: 'AUTOMATION', icon: Sparkles, showInNav: true, keywords: 'assistant drafts summary' },
+
+  { id: 'team', label: 'Team & Capacity', path: '/team', group: 'ADMIN', icon: Users, showInNav: true, keywords: 'members utilization timesheets' },
+  { id: 'admin', label: 'Admin & Security', path: '/users', group: 'ADMIN', icon: ShieldCheck, showInNav: true, keywords: 'rbac roles audit logs api keys' },
+  { id: 'settings', label: 'Settings', path: '/settings', group: 'ADMIN', icon: Settings, showInNav: true, keywords: 'branding dim pipeline custom fields' },
+];

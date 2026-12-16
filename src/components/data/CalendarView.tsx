@@ -1,0 +1,154 @@
+import { useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Button } from '../ui/Button';
+
+export interface CalendarEventItem {
+  id: string | number;
+  title: string;
+  date: string; // YYYY-MM-DD
+  type?: 'meeting' | 'task' | 'deadline' | 'renewal';
+  meta?: string;
+}
+
+const typeColors: Record<NonNullable<CalendarEventItem['type']>, string> = {
+  meeting: 'bg-cv-primary-light text-cv-primary border-cv-primary-border',
+  task: 'bg-cv-info-light text-cv-info border-cv-info/30',
+  deadline: 'bg-cv-danger-light text-cv-danger border-cv-danger/30',
+  renewal: 'bg-cv-success-light text-cv-success border-cv-success/30',
+};
+
+export function CalendarView({
+  events,
+  onEventClick,
+}: {
+  events: CalendarEventItem[];
+  onEventClick?: (ev: CalendarEventItem) => void;
+}) {
+  const [cursor, setCursor] = useState(() => new Date());
+  const [mode, setMode] = useState<'month' | 'week'>('month');
+
+  const year = cursor.getFullYear();
+  const month = cursor.getMonth();
+
+  const days = useMemo(() => {
+    const first = new Date(year, month, 1);
+    const startOffset = first.getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells: Array<{ dateStr: string; day: number; inMonth: boolean }> = [];
+
+    for (let i = startOffset - 1; i >= 0; i--) {
+      const d = new Date(year, month, -i);
+      cells.push({
+        dateStr: d.toISOString().slice(0, 10),
+        day: d.getDate(),
+        inMonth: false,
+      });
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dt = new Date(year, month, d);
+      cells.push({
+        dateStr: dt.toISOString().slice(0, 10),
+        day: d,
+        inMonth: true,
+      });
+    }
+    while (cells.length % 7 !== 0) {
+      const nextIdx = cells.length - (startOffset + daysInMonth) + 1;
+      const dt = new Date(year, month + 1, nextIdx);
+      cells.push({
+        dateStr: dt.toISOString().slice(0, 10),
+        day: dt.getDate(),
+        inMonth: false,
+      });
+    }
+    if (mode === 'week') {
+      return cells.slice(0, 7);
+    }
+    return cells;
+  }, [year, month, mode]);
+
+  const monthLabel = cursor.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+
+  return (
+    <div className="cv-card overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-cv-border">
+        <div className="flex items-center gap-2">
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="Previous month"
+            onClick={() => setCursor(new Date(year, month - 1, 1))}
+            icon={<ChevronLeft size={16} />}
+          />
+          <h3 className="text-base font-editorial font-semibold text-cv-text-primary min-w-[150px] text-center">
+            {monthLabel}
+          </h3>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="Next month"
+            onClick={() => setCursor(new Date(year, month + 1, 1))}
+            icon={<ChevronRight size={16} />}
+          />
+        </div>
+        <div className="flex items-center gap-1.5">
+          {(['month', 'week'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setMode(m)}
+              className={cn(
+                'px-3 py-1 rounded-full text-xs font-medium capitalize cursor-pointer',
+                mode === m ? 'bg-cv-primary text-white' : 'text-cv-text-secondary hover:bg-cv-surface-hover'
+              )}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-7 border-b border-cv-border bg-cv-surface-subtle text-[11px] font-semibold uppercase tracking-wider text-cv-text-muted">
+        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+          <div key={d} className="px-2 py-2 text-center">
+            {d}
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-7 divide-x divide-y divide-cv-border">
+        {days.map((cell) => {
+          const dayEvents = events.filter((e) => e.date.slice(0, 10) === cell.dateStr);
+          return (
+            <div
+              key={cell.dateStr}
+              className={cn(
+                'min-h-[96px] p-2 space-y-1',
+                !cell.inMonth && 'opacity-45 bg-cv-surface-subtle/50'
+              )}
+            >
+              <div className="text-xs font-mono text-cv-text-muted">{cell.day}</div>
+              {dayEvents.slice(0, 3).map((ev) => (
+                <button
+                  key={ev.id}
+                  type="button"
+                  onClick={() => onEventClick?.(ev)}
+                  className={cn(
+                    'w-full text-left px-1.5 py-0.5 rounded text-[11px] font-medium truncate border cursor-pointer',
+                    typeColors[ev.type || 'meeting']
+                  )}
+                >
+                  {ev.title}
+                </button>
+              ))}
+              {dayEvents.length > 3 && (
+                <span className="block text-[10px] text-cv-text-muted">+{dayEvents.length - 3} more</span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

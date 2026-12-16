@@ -1,0 +1,84 @@
+:root {
+  /* codeVstudio Brand Palette */
+  --brand-navy: #002868;
+  --brand-blue: #0066ff;
+  --brand-blue-strong: #0050ff;
+  --brand-cyan: #00aaff;
+  --brand-slate: #3c4450;
+
+  /* Wallpaper dim (0-100%, default 82 in light mode) */
+  --wallpaper-dim: 0.82;
+  --wallpaper-tint: 248, 251, 255;
+
+  /* Frosted Glass & Surfaces — Light */
+  --cv-bg: #f4f7fc;
+  --cv-surface: rgba(255, 255, 255, 0.84);
+  --cv-surface-solid: #ffffff;
+  --cv-surface-hover: rgba(239, 246, 255, 0.85);
+  --cv-surface-subtle: rgba(248, 250, 252, 0.72);
+  --cv-glass: rgba(255, 255, 255, 0.76);
+  --cv-glass-strong: rgba(255, 255, 255, 0.92);
+  --cv-border: rgba(15, 23, 42, 0.09);
+  --cv-border-subtle: rgba(15, 23, 42, 0.05);
+
+  --cv-accent: var(--brand-blue);
+  --cv-accent-hover: var(--brand-blue-strong);
+  --cv-accent-soft: rgba(0, 102, 255, 0.08);
+  --cv-accent-border: rgba(0, 102, 255, 0.24);
+
+  --cv-text-primary: #0b162c;
+  --cv-text-secondary: #3c4450;
+  --cv-text-muted: #64748b;
+
+  /* Soft Semantic Tokens */
+  --cv-success: #059669;
+  --cv-success-soft: rgba(16, 185, 129, 0.12);
+  --cv-warning: #d97706;
+  --cv-warning-soft: rgba(245, 158, 11, 0.12);
+  --cv-danger: #dc2626;
+  --cv-danger-soft: rgba(239, 68, 68, 0.12);
+  --cv-info: #0284c7;
+  --cv-info-soft: rgba(0, 170, 255, 0.12);
+
+  /* Elevation & Motion */
+  --cv-shadow-sm: 0 1px 3px rgba(0, 40, 104, 0.05), 0 1px 2px rgba(0, 40, 104, 0.03);
+  --cv-shadow-md: 0 8px 24px -6px rgba(0, 40, 104, 0.09), 0 2px 6px -2px rgba(0, 40, 104, 0.04);
+  --cv-shadow-lg: 0 20px 48px -12px rgba(0, 40, 104, 0.16);
+
+  --cv-radius-sm: 0.5rem;
+  --cv-radius-md: 0.75rem;
+  --cv-radius-lg: 1rem;
+  --cv-radius-xl: 1.25rem;
+
+  --cv-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --cv-duration-fast: 150ms;
+  --cv-duration-base: 220ms;
+}
+
+.dark {
+  --wallpaper-dim: 0.86;
+  --wallpaper-tint: 3, 12, 32;
+
+  --cv-bg: #050b18;
+  --cv-surface: rgba(11, 22, 44, 0.80);
+  --cv-surface-solid: #0d1a33;
+  --cv-surface-hover: rgba(19, 36, 70, 0.85);
+  --cv-surface-subtle: rgba(9, 19, 38, 0.72);
+  --cv-glass: rgba(11, 22, 44, 0.74);
+  --cv-glass-strong: rgba(11, 22, 44, 0.92);
+  --cv-border: rgba(148, 163, 184, 0.14);
+  --cv-border-subtle: rgba(148, 163, 184, 0.08);
+
+  --cv-accent: #1a75ff;
+  --cv-accent-hover: #3b8bff;
+  --cv-accent-soft: rgba(0, 170, 255, 0.14);
+  --cv-accent-border: rgba(0, 170, 255, 0.32);
+
+  --cv-text-primary: #f8fafc;
+  --cv-text-secondary: #cbd5e1;
+  --cv-text-muted: #94a3b8;
+
+  --cv-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
+  --cv-shadow-md: 0 10px 28px -6px rgba(0, 0, 0, 0.48);
+  --cv-shadow-lg: 0 24px 56px -12px rgba(0, 0, 0, 0.65);
+}

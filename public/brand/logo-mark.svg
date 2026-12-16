@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" fill="none">
+  <!-- Upper-left C slate (#3C4450) -->
+  <path d="M58 14 H28 L10 32 V52 L22 44 V35 L33 24 H52 Z" fill="#3C4450"/>
+  <!-- Lower-left C navy (#002868) -->
+  <path d="M10 52 V68 L28 86 H56 L64 76 H33 L22 65 V44 Z" fill="#002868"/>
+  <!-- Inner </> brackets in brand-blue (#0066FF) -->
+  <path d="M35 42 L26 50 L35 58" stroke="#0066FF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M47 42 L56 50 L47 58" stroke="#0066FF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M44 39 L38 61" stroke="#0066FF" stroke-width="5" stroke-linecap="round"/>
+  <!-- V left arm (#0066FF) -->
+  <path d="M52 24 H63 L81 62 L73 84 L48 31 Z" fill="#0066FF"/>
+  <!-- V cyan highlight (#00AAFF) -->
+  <path d="M73 84 L81 62 L88 73 L76 86 Z" fill="#00AAFF"/>
+  <!-- V right arm (#0050FF) -->
+  <path d="M73 84 L96 28 L112 14 L88 73 Z" fill="#0050FF"/>
+</svg>

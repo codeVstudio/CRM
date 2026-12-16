@@ -18,6 +18,7 @@ import { Settings } from './pages/Settings';
 import { AcquisitionDashboard } from './pages/AcquisitionDashboard';
 import { Leads } from './pages/Leads';
 import { LeadDetails } from './pages/LeadDetails';
+import { ClientThread } from './pages/ClientThread';
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
 
 function App() {
@@ -40,6 +41,7 @@ function App() {
           <Route path="/analytics" element={<Analytics />} />
           <Route path="/audit-logs" element={<AuditLogs />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/clients/:id/thread" element={<ClientThread />} />
         </Route>
         
         <Route element={<ProtectedRoute adminOnly={true} />}>
