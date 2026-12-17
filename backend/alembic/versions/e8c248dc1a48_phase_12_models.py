@@ -39,7 +39,7 @@ def upgrade() -> None:
     sa.Column('assigned_to', sa.Integer(), nullable=True),
     sa.Column('notes', sa.String(), nullable=True),
     sa.Column('next_follow_up', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['assigned_to'], ['users.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -51,7 +51,7 @@ def upgrade() -> None:
     sa.Column('lead_id', sa.Integer(), nullable=False),
     sa.Column('content', sa.JSON(), nullable=False),
     sa.Column('confidence', sa.Integer(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=True),
     sa.ForeignKeyConstraint(['lead_id'], ['leads.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
@@ -68,7 +68,7 @@ def upgrade() -> None:
     sa.Column('confidence', sa.Integer(), nullable=True),
     sa.Column('explanation', sa.String(), nullable=True),
     sa.Column('status', sa.String(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['lead_id'], ['leads.id'], ),
     sa.ForeignKeyConstraint(['research_report_id'], ['research_reports.id'], ),
@@ -88,7 +88,7 @@ def upgrade() -> None:
     sa.Column('approved_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('sent_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('provider_reference', sa.String(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['approved_by'], ['users.id'], ),
     sa.ForeignKeyConstraint(['lead_id'], ['leads.id'], ),
@@ -97,11 +97,10 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_outreach_drafts_id'), 'outreach_drafts', ['id'], unique=False)
-    op.add_column('proposals', sa.Column('lead_id', sa.Integer(), nullable=True))
-    op.alter_column('proposals', 'company_id',
-               existing_type=sa.INTEGER(),
-               nullable=True)
-    op.create_foreign_key(None, 'proposals', 'leads', ['lead_id'], ['id'])
+    with op.batch_alter_table('proposals') as batch_op:
+        batch_op.add_column(sa.Column('lead_id', sa.Integer(), nullable=True))
+        batch_op.alter_column('company_id', existing_type=sa.INTEGER(), nullable=True)
+        batch_op.create_foreign_key('fk_proposals_lead_id_leads', 'leads', ['lead_id'], ['id'])
     # ### end Alembic commands ###
 
 
@@ -111,11 +110,10 @@ def downgrade() -> None:
     # WARNING: constraint name is None; this directive will fail as
     # rendered.  Add a name, or use a naming convention; see
     # https://alembic.sqlalchemy.org/en/latest/naming.html
-    op.drop_constraint(None, 'proposals', type_='foreignkey')
-    op.alter_column('proposals', 'company_id',
-               existing_type=sa.INTEGER(),
-               nullable=False)
-    op.drop_column('proposals', 'lead_id')
+    with op.batch_alter_table('proposals') as batch_op:
+        batch_op.drop_constraint('fk_proposals_lead_id_leads', type_='foreignkey')
+        batch_op.alter_column('company_id', existing_type=sa.INTEGER(), nullable=False)
+        batch_op.drop_column('lead_id')
     op.drop_index(op.f('ix_outreach_drafts_id'), table_name='outreach_drafts')
     op.drop_table('outreach_drafts')
     op.drop_index(op.f('ix_opportunities_id'), table_name='opportunities')

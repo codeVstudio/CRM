@@ -28,8 +28,21 @@ export function LoginPage() {
         body: form,
       });
       if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { detail?: string };
-        throw new Error(err.detail || 'Invalid credentials');
+        const rawText = await res.text().catch(() => '');
+        let detail = '';
+        try {
+          const parsed = JSON.parse(rawText) as { detail?: string };
+          detail = typeof parsed.detail === 'string' ? parsed.detail : '';
+        } catch {
+          detail = rawText.slice(0, 160);
+        }
+        if (res.status >= 500) {
+          throw new Error(`Server error (${res.status}): ${detail || res.statusText || 'Backend database or service error'}`);
+        }
+        if (res.status === 400 || res.status === 401) {
+          throw new Error(detail || 'Invalid email or password');
+        }
+        throw new Error(detail || `Sign in failed (HTTP ${res.status})`);
       }
       const tokens = (await res.json()) as { access_token: string; refresh_token?: string };
       localStorage.setItem('token', tokens.access_token);

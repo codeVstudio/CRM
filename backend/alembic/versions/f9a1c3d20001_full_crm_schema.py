@@ -38,6 +38,8 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("share_token", sa.String(), nullable=True))
         batch_op.add_column(sa.Column("currency", sa.String(), server_default="INR", nullable=True))
         batch_op.add_column(sa.Column("goals", sa.String(), nullable=True))
+        batch_op.alter_column("company_id", existing_type=sa.INTEGER(), nullable=True)
+        batch_op.alter_column("user_id", existing_type=sa.INTEGER(), nullable=True)
 
     with op.batch_alter_table("projects") as batch_op:
         batch_op.add_column(sa.Column("health", sa.String(), server_default="on_track", nullable=True))
@@ -49,6 +51,8 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("reminder_at", sa.DateTime(timezone=True), nullable=True))
         batch_op.add_column(sa.Column("recurrence", sa.String(), nullable=True))
         batch_op.add_column(sa.Column("deal_id", sa.Integer(), nullable=True))
+        batch_op.alter_column("project_id", existing_type=sa.INTEGER(), nullable=True)
+        batch_op.alter_column("company_id", existing_type=sa.INTEGER(), nullable=True)
 
     with op.batch_alter_table("milestones") as batch_op:
         batch_op.add_column(sa.Column("amount", sa.Integer(), server_default="0", nullable=True))

@@ -30,13 +30,14 @@ def upgrade() -> None:
     sa.Column('contact_name', sa.String(), nullable=True),
     sa.Column('contact_email', sa.String(), nullable=True),
     sa.Column('contact_phone', sa.String(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=True),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_companies_id'), 'companies', ['id'], unique=False)
-    op.add_column('users', sa.Column('company_id', sa.Integer(), nullable=True))
-    op.create_foreign_key('fk_users_company_id_companies', 'users', 'companies', ['company_id'], ['id'])
+    with op.batch_alter_table('users') as batch_op:
+        batch_op.add_column(sa.Column('company_id', sa.Integer(), nullable=True))
+        batch_op.create_foreign_key('fk_users_company_id_companies', 'companies', ['company_id'], ['id'])
     # ### end Alembic commands ###
 
 
@@ -46,8 +47,9 @@ def downgrade() -> None:
     # WARNING: constraint name is None; this directive will fail as
     # rendered.  Add a name, or use a naming convention; see
     # https://alembic.sqlalchemy.org/en/latest/naming.html
-    op.drop_constraint('fk_users_company_id_companies', 'users', type_='foreignkey')
-    op.drop_column('users', 'company_id')
+    with op.batch_alter_table('users') as batch_op:
+        batch_op.drop_constraint('fk_users_company_id_companies', type_='foreignkey')
+        batch_op.drop_column('company_id')
     op.drop_index(op.f('ix_companies_id'), table_name='companies')
     op.drop_table('companies')
     # ### end Alembic commands ###

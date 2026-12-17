@@ -55,6 +55,8 @@ Thumbs.db
 *.sln
 *.sw?
 
-# Local SQLite DB
+# Local SQLite DB & Env
 *.db
 *.sqlite3
+.env
+backend/.env
