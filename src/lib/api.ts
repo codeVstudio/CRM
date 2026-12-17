@@ -1,4 +1,15 @@
-export const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api/v1').replace(/\/+$/, '');
+const rawApiBase = (
+  import.meta.env.VITE_API_BASE_URL ||
+  import.meta.env.VITE_API_URL ||
+  '/api/v1'
+).replace(/\/+$/, '');
+
+export const API_BASE_URL =
+  rawApiBase.endsWith('/api/v1') || rawApiBase === '/api/v1'
+    ? rawApiBase
+    : rawApiBase.endsWith('/api')
+      ? `${rawApiBase}/v1`
+      : `${rawApiBase}/api/v1`;
 
 export function apiUrl(path: string): string {
   const clean = path.startsWith('/') ? path : `/${path}`;

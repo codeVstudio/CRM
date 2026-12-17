@@ -52,15 +52,44 @@ Open `http://localhost:5173`.
 
 ---
 
-## Environment Variables (`backend/.env`)
+## Environment Variables
+
+### Backend (`backend/.env`)
+
+| Variable | Description | Production Requirement |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | PostgreSQL connection URI (e.g. Neon/Supabase/Render `postgresql://...`). Local dev may use `sqlite:///./codevstudio.db`. | **Required** (Postgres only, SSL enforced; SQLite blocked) |
+| `SECRET_KEY` | JWT signing secret (minimum 16 chars, random 32+ bytes). | **Required** (default placeholders rejected) |
+| `ENVIRONMENT` | `local` or `production`. | Set `production` in deployed backend |
+| `CORS_ORIGINS` | Comma-separated allowed origins (`https://crm-peach-phi.vercel.app`). | **Required** (wildcard `*` rejected) |
+| `LLM_PROVIDER` | `rule_based` or external provider | Optional (`rule_based`) |
+| `LLM_API_KEY` | Optional API key for external LLM | Optional |
+
+### Frontend (`.env` / Vercel Env)
 
 | Variable | Description | Default |
 | :--- | :--- | :--- |
-| `DATABASE_URL` | SQLAlchemy URI (`sqlite:///./codevstudio.db` or PostgreSQL) | `sqlite:///./codevstudio.db` |
-| `SECRET_KEY` | JWT signing key (set strong secret in production) | env-provided |
-| `BACKEND_CORS_ORIGINS` | Allowed frontend origins | `http://localhost:5173` |
-| `LLM_PROVIDER` | `rule_based` or external provider | `rule_based` |
-| `LLM_API_KEY` | Optional API key for external LLM | empty |
+| `VITE_API_BASE_URL` | Deployed FastAPI backend URL (e.g. `https://codevstudio-crm-api.onrender.com/api/v1`). Leave `/api/v1` when using unified Vercel `services` routing. | `/api/v1` |
+
+---
+
+## Production Deployment (Vercel + PostgreSQL, or Render/Railway)
+
+> **Hosting Recommendation:** **Render or Railway** is recommended for the FastAPI backend because it runs a persistent ASGI worker (no serverless cold starts), supports long-lived SSE streams (`/api/v1/notifications/stream`), and runs `alembic upgrade head` automatically via `render.yaml` `preDeployCommand`. Deploy the Vite frontend on Vercel with `VITE_API_BASE_URL` pointing to your Render/Railway URL, or deploy both together using `vercel.json` (`services` + `backend/main.py`).
+
+### Migrate & Seed Production Postgres
+From `backend/` with your production `DATABASE_URL` exported:
+```powershell
+$env:DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DBNAME?sslmode=require"
+.\.venv\Scripts\alembic.exe upgrade head
+.\.venv\Scripts\python.exe -m app.seed
+```
+
+### Verify Health & All 6 Role Logins
+```powershell
+curl https://your-backend-domain/health
+# Expected: {"status":"ok","database":"connected"}
+```
 
 ---
 
