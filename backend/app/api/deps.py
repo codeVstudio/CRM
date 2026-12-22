@@ -19,13 +19,17 @@ def get_current_user(
     )
     try:
         payload = jwt.decode(token, security.SECRET_KEY, algorithms=[security.ALGORITHM])
+        # Refresh tokens must never be accepted as access tokens.
+        if payload.get("type") != "access":
+            raise credentials_exception
         user_id: str = payload.get("sub")
         if user_id is None:
             raise credentials_exception
-    except JWTError:
+        user_pk = int(user_id)
+    except (JWTError, ValueError, TypeError):
         raise credentials_exception
         
-    user = db.query(User).filter(User.id == int(user_id)).first()
+    user = db.query(User).filter(User.id == user_pk).first()
     if user is None:
         raise credentials_exception
     return user

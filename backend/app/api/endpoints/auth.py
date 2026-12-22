@@ -8,10 +8,14 @@ from app.db.database import get_db
 from app.db.models import User, RefreshToken
 from app.schemas.user import UserCreate, UserResponse, Token
 from app.core import security
+from app.core.config import settings
+from app.core.limiter import limiter
 from app.api import deps
 from app.shared.audit import record_audit_log
 
 router = APIRouter()
+
+MIN_PASSWORD_LENGTH = 8
 
 
 class RefreshRequest(BaseModel):
@@ -28,7 +32,8 @@ class ResetPasswordRequest(BaseModel):
 
 
 @router.post("/register", response_model=UserResponse)
-def register(user_in: UserCreate, db: Session = Depends(get_db)):
+@limiter.limit("10/hour")
+def register(request: Request, user_in: UserCreate, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == user_in.email.lower()).first()
     if user:
         raise HTTPException(
@@ -53,7 +58,8 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=Token)
-def login(db: Session = Depends(get_db), form_data: OAuth2PasswordRequestForm = Depends()):
+@limiter.limit("10/minute")
+def login(request: Request, db: Session = Depends(get_db), form_data: OAuth2PasswordRequestForm = Depends()):
     user = db.query(User).filter(User.email == form_data.username.lower()).first()
     if not user or not security.verify_password(form_data.password, user.hashed_password):
         raise HTTPException(status_code=400, detail="Incorrect email or password")
@@ -73,7 +79,8 @@ def login(db: Session = Depends(get_db), form_data: OAuth2PasswordRequestForm = 
 
 
 @router.post("/refresh", response_model=Token)
-def refresh_token(payload: RefreshRequest, db: Session = Depends(get_db)):
+@limiter.limit("30/minute")
+def refresh_token(request: Request, payload: RefreshRequest, db: Session = Depends(get_db)):
     stored = (
         db.query(RefreshToken)
         .filter(RefreshToken.token == payload.refresh_token, RefreshToken.revoked == False)
@@ -104,7 +111,8 @@ def refresh_token(payload: RefreshRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/forgot-password")
-def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
+@limiter.limit("5/minute")
+def forgot_password(request: Request, req: ForgotPasswordRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == req.email.lower()).first()
     if not user:
         return {"message": "If an account exists, a reset link has been generated."}
@@ -112,18 +120,35 @@ def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
     user.reset_token = token
     user.reset_token_expires = datetime.now(timezone.utc) + timedelta(hours=2)
     db.commit()
-    # Return reset_token only in local dev for testing/demo; in production send via email
-    return {"message": "Password reset instructions generated.", "dev_reset_token": token}
+    response = {"message": "Password reset instructions generated."}
+    # The raw token must never be returned outside local development.
+    # In production it has to be delivered to the user's inbox (email provider).
+    if settings.ENVIRONMENT.strip().lower() == "local" and not settings.is_production:
+        response["dev_reset_token"] = token
+    return response
 
 
 @router.post("/reset-password")
-def reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
+@limiter.limit("5/minute")
+def reset_password(request: Request, req: ResetPasswordRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.reset_token == req.token).first()
-    if not user:
+    expires = user.reset_token_expires if user else None
+    if expires is not None and expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    if not user or expires is None or expires < datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    if len(req.new_password) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Password must be at least {MIN_PASSWORD_LENGTH} characters long",
+        )
     user.hashed_password = security.get_password_hash(req.new_password)
     user.reset_token = None
     user.reset_token_expires = None
+    # Invalidate every existing session for this account.
+    db.query(RefreshToken).filter(
+        RefreshToken.user_id == user.id, RefreshToken.revoked == False
+    ).update({"revoked": True})
     db.commit()
     return {"message": "Password updated successfully"}
 
