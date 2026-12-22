@@ -57,11 +57,6 @@ export function LoginPage() {
     }
   };
 
-  const quickFill = (demoEmail: string) => {
-    setEmail(demoEmail);
-    setPassword('codevstudio123');
-  };
-
   return (
     <div className="relative min-h-screen flex items-center justify-center p-4">
       <Wallpaper />
@@ -91,7 +86,7 @@ export function LoginPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="aarav@codevstudio.in"
+            placeholder="name@codevstudio.in"
           />
           <Input
             label="Password"
@@ -113,31 +108,6 @@ export function LoginPage() {
             Sign in
           </Button>
         </form>
-
-        <div className="pt-3 border-t border-cv-border space-y-2">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-cv-text-muted text-center">
-            Quick Demo Logins
-          </p>
-          <div className="flex flex-wrap justify-center gap-1.5">
-            {[
-              { label: 'Admin', email: 'admin@codevstudio.in' },
-              { label: 'Sales', email: 'sales@codevstudio.in' },
-              { label: 'PM', email: 'pm@codevstudio.in' },
-              { label: 'Dev', email: 'dev@codevstudio.in' },
-              { label: 'Finance', email: 'finance@codevstudio.in' },
-              { label: 'Client', email: 'client@acmecorp.in' },
-            ].map((d) => (
-              <button
-                key={d.label}
-                type="button"
-                onClick={() => quickFill(d.email)}
-                className="px-2.5 py-1 text-[11px] font-medium rounded-full cv-glass hover:border-cv-primary-border text-cv-text-secondary hover:text-cv-primary cursor-pointer"
-              >
-                {d.label}
-              </button>
-            ))}
-          </div>
-        </div>
       </div>
     </div>
   );

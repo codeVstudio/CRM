@@ -56,19 +56,19 @@ export function Modal({
       {/* Modal Dialog */}
       <div
         className={cn(
-          'relative w-full bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden z-10 flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-150',
+          'relative w-full cv-glass-strong rounded-2xl shadow-xl border border-cv-border overflow-hidden z-10 flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-150',
           maxWidthStyles[maxWidth]
         )}
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-slate-100 bg-white">
+        <div className="flex items-center justify-between p-6 border-b border-cv-border">
           <div>
-            <h3 className="text-lg font-semibold text-slate-900">{title}</h3>
-            {description && <p className="text-xs text-slate-500 mt-1">{description}</p>}
+            <h3 className="text-lg font-semibold text-cv-text-primary">{title}</h3>
+            {description && <p className="text-xs text-cv-text-muted mt-1">{description}</p>}
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+            className="p-1.5 rounded-lg text-cv-text-muted hover:text-cv-text-primary hover:bg-cv-surface-hover transition-colors cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -79,7 +79,7 @@ export function Modal({
 
         {/* Footer */}
         {footer && (
-          <div className="p-4 px-6 border-t border-slate-100 bg-slate-50/80 flex items-center justify-end gap-3">
+          <div className="p-4 px-6 border-t border-cv-border bg-cv-surface/50 flex items-center justify-end gap-3">
             {footer}
           </div>
         )}

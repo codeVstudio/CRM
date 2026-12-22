@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { PanelLeftClose, PanelLeftOpen, LogOut, X, Clock, ChevronUp } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, LogOut, X, Clock, ChevronUp, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
 import { useUiStore } from '@/store/ui';
@@ -25,10 +25,51 @@ export function Sidebar({
   setMobileOpen: (open: boolean) => void;
 }) {
   const { user, logout } = useAuthStore();
-  const { sidebarCollapsed, toggleSidebar, recentItems } = useUiStore();
+  const { sidebarCollapsed, toggleSidebar, recentItems, setCommandPaletteOpen } = useUiStore();
   const navigate = useNavigate();
   const location = useLocation();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [hoveredNav, setHoveredNav] = useState<{ label: string; top: number; left: number } | null>(null);
+  const [sidebarWidth, setSidebarWidth] = useState(256);
+  const [resizing, setResizing] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!resizing) return;
+    const onMove = (e: MouseEvent) => {
+      const next = Math.min(400, Math.max(200, e.clientX));
+      setSidebarWidth(next);
+    };
+    const onUp = () => setResizing(false);
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    return () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+  }, [resizing]);
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUserMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [userMenuOpen]);
 
   if (!user) return null;
   const role = resolveRole(user);
@@ -53,30 +94,90 @@ export function Sidebar({
       )}
 
       <aside
+        style={!sidebarCollapsed ? { width: sidebarWidth } : undefined}
         className={cn(
-          'fixed lg:static inset-y-0 left-0 z-50 flex flex-col cv-glass-strong border-r border-cv-border transition-all duration-200',
-          sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-64',
+          'group/sidebar fixed lg:static inset-y-0 left-0 z-50 flex flex-col cv-glass-strong border-r border-cv-border',
+          !resizing && 'transition-all duration-200',
+          sidebarCollapsed && 'lg:w-[72px]',
           mobileOpen ? 'translate-x-0 w-64' : '-translate-x-full lg:translate-x-0'
         )}
       >
-        {/* Top Logo + Collapse */}
-        <div className="h-16 px-4 flex items-center justify-between border-b border-cv-border shrink-0">
-          <button
-            type="button"
-            onClick={() => go('/')}
-            className="cursor-pointer focus-visible:outline-2 focus-visible:outline-cv-primary rounded-lg"
-          >
-            <Logo variant={sidebarCollapsed ? 'mark' : 'full'} size="sm" />
-          </button>
+        {!sidebarCollapsed && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize sidebar"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              setResizing(true);
+            }}
+            className={cn(
+              'hidden lg:block absolute top-0 right-0 w-1 h-full cursor-col-resize z-50 transition-colors hover:bg-cv-primary/50',
+              resizing && 'bg-cv-primary'
+            )}
+          />
+        )}
+        {/* Top Logo + Search + Collapse */}
+        <div
+          className={cn(
+            'h-16 flex items-center border-b border-cv-border shrink-0',
+            sidebarCollapsed ? 'px-2 justify-center' : 'px-4 justify-between'
+          )}
+        >
+          {sidebarCollapsed ? (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              aria-label="Expand sidebar"
+              className="group/expand relative flex items-center justify-center w-10 h-10 rounded-xl hover:bg-cv-surface-hover transition-colors cursor-pointer"
+            >
+              <span className="group-hover/sidebar:opacity-0 transition-opacity">
+                <Logo variant="mark" size="sm" />
+              </span>
+              <PanelLeftOpen
+                size={18}
+                className="absolute opacity-0 group-hover/sidebar:opacity-100 text-cv-text-primary transition-opacity"
+              />
+              <span className="pointer-events-none absolute left-full ml-2.5 px-2.5 py-1 rounded-lg cv-glass-strong border border-cv-border text-xs font-medium text-cv-text-primary whitespace-nowrap opacity-0 group-hover/expand:opacity-100 transition-opacity shadow-lg z-50">
+                Expand sidebar
+              </span>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => go('/')}
+                className="shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-cv-primary rounded-lg"
+              >
+                <Logo variant="full" size="sm" />
+              </button>
 
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="hidden lg:inline-flex p-1.5 rounded-lg text-cv-text-muted hover:text-cv-text-primary hover:bg-cv-surface-hover transition-colors cursor-pointer"
-          >
-            {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-          </button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setCommandPaletteOpen(true)}
+                  aria-label="Search"
+                  className="relative group/btn hidden lg:inline-flex shrink-0 p-1.5 rounded-lg text-cv-text-muted hover:text-cv-text-primary hover:bg-cv-surface-hover transition-colors cursor-pointer"
+                >
+                  <Search size={16} />
+                  <span className="pointer-events-none absolute top-full right-0 mt-2 px-2.5 py-1 rounded-lg cv-glass-strong border border-cv-border text-xs font-medium text-cv-text-primary whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity shadow-lg z-50">
+                    Search (Ctrl+K)
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleSidebar}
+                  aria-label="Collapse sidebar"
+                  className="relative group/btn hidden lg:inline-flex shrink-0 p-1.5 rounded-lg text-cv-text-muted hover:text-cv-text-primary hover:bg-cv-surface-hover transition-colors cursor-pointer"
+                >
+                  <PanelLeftClose size={16} />
+                  <span className="pointer-events-none absolute top-full right-0 mt-2 px-2.5 py-1 rounded-lg cv-glass-strong border border-cv-border text-xs font-medium text-cv-text-primary whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity shadow-lg z-50">
+                    Collapse sidebar
+                  </span>
+                </button>
+              </div>
+            </>
+          )}
 
           <button
             type="button"
@@ -131,8 +232,17 @@ export function Sidebar({
                     <button
                       key={item.id}
                       type="button"
-                      title={sidebarCollapsed ? item.label : undefined}
                       onClick={() => go(item.path)}
+                      onMouseEnter={(e) => {
+                        if (!sidebarCollapsed) return;
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        setHoveredNav({
+                          label: item.label,
+                          top: rect.top + rect.height / 2,
+                          left: rect.right + 10,
+                        });
+                      }}
+                      onMouseLeave={() => setHoveredNav(null)}
                       className={cn(
                         'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-sm font-medium transition-all duration-150 cursor-pointer',
                         sidebarCollapsed && 'justify-center px-0',
@@ -151,10 +261,24 @@ export function Sidebar({
           })}
         </nav>
 
+        {sidebarCollapsed && hoveredNav && (
+          <div
+            style={{ top: hoveredNav.top, left: hoveredNav.left }}
+            className="pointer-events-none fixed -translate-y-1/2 px-2.5 py-1 rounded-lg cv-glass-strong border border-cv-border text-xs font-medium text-cv-text-primary whitespace-nowrap shadow-lg z-50"
+          >
+            {hoveredNav.label}
+          </div>
+        )}
+
         {/* Bottom User Menu */}
-        <div className="p-2.5 border-t border-cv-border relative shrink-0">
+        <div ref={userMenuRef} className="p-2.5 border-t border-cv-border relative shrink-0">
           {userMenuOpen && (
-            <div className="absolute bottom-full left-2.5 right-2.5 mb-2 rounded-2xl cv-glass-strong p-2 shadow-lg space-y-1">
+            <div
+              className={cn(
+                'absolute bottom-full mb-2 rounded-2xl cv-glass-strong p-2 shadow-lg space-y-1 z-50',
+                sidebarCollapsed ? 'left-2.5 w-56' : 'left-2.5 right-2.5'
+              )}
+            >
               <div className="px-2.5 py-1.5 border-b border-cv-border">
                 <p className="text-xs font-semibold text-cv-text-primary truncate">{user.name}</p>
                 <p className="text-[11px] text-cv-text-muted truncate">{user.email}</p>

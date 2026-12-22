@@ -20,9 +20,9 @@ export function Logo({ variant = 'full', size = 'md', className }: LogoProps) {
   return (
     <div className={cn('inline-flex items-center gap-2.5 select-none shrink-0', className)}>
       <img
-        src={variant === 'mark' ? '/brand/logo-mark.svg' : '/brand/logo.png'}
+        src="/logo.jpg"
         alt={`${companyName} logo`}
-        className={cn(s.img, 'object-contain shrink-0')}
+        className={cn(s.img, 'object-contain rounded-lg shrink-0')}
       />
       {variant === 'full' && (
         <span className={cn('font-semibold tracking-tight text-cv-text-primary', s.text)}>

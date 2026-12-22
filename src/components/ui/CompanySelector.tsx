@@ -26,7 +26,7 @@ export function CompanySelector({ onSelect, selectedId }: CompanySelectorProps) 
   if (!user?.is_admin) return null;
 
   return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-4 bg-white border border-slate-200/90 p-4 rounded-xl shadow-xs">
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-4 cv-glass-strong border border-cv-border p-4 rounded-xl shadow-xs">
       <div className="flex items-center gap-2.5">
         <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
           <Building2 size={16} />
@@ -39,7 +39,7 @@ export function CompanySelector({ onSelect, selectedId }: CompanySelectorProps) 
       
       <div className="flex items-center gap-2">
         <select 
-          className="bg-slate-50 border border-slate-200 hover:border-slate-300 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-800 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all cursor-pointer min-w-[220px]"
+          className="bg-cv-surface border border-cv-border hover:border-cv-primary-border rounded-lg px-3 py-1.5 text-sm font-medium text-cv-text-primary outline-none focus:ring-2 focus:ring-cv-primary/20 focus:border-cv-primary transition-all cursor-pointer min-w-[220px]"
           value={selectedId || ''}
           onChange={(e) => onSelect(e.target.value ? Number(e.target.value) : undefined)}
         >

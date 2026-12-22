@@ -1,4 +1,5 @@
-import { useState, useEffect, type ReactNode } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { Wallpaper } from '@/components/brand';
@@ -6,10 +7,13 @@ import { CommandPalette } from '@/components/ui/CommandPalette';
 import { ShortcutsModal } from '@/components/ui/ShortcutsModal';
 import { ToastContainer } from '@/components/ui/Toast';
 import { useUiStore } from '@/store/ui';
+import { MODULE_REGISTRY } from '@/app/moduleRegistry';
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const { commandPaletteOpen, setCommandPaletteOpen, shortcutsOpen, setShortcutsOpen } = useUiStore();
+  const gPressedAt = useRef<number>(0);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -24,14 +28,36 @@ export function AppShell({ children }: { children: ReactNode }) {
         target?.tagName === 'TEXTAREA' ||
         target?.tagName === 'SELECT' ||
         target?.isContentEditable;
-      if (!isTyping && e.key === '?') {
+      if (isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === '?') {
         e.preventDefault();
         setShortcutsOpen(!shortcutsOpen);
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      const now = Date.now();
+      if (gPressedAt.current && now - gPressedAt.current < 800) {
+        const match = MODULE_REGISTRY.find(
+          (m) => m.shortcut?.toLowerCase() === `g ${key}`
+        );
+        gPressedAt.current = 0;
+        if (match) {
+          e.preventDefault();
+          navigate(match.path);
+          return;
+        }
+      }
+      if (key === 'g') {
+        gPressedAt.current = now;
+      } else {
+        gPressedAt.current = 0;
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [commandPaletteOpen, shortcutsOpen, setCommandPaletteOpen, setShortcutsOpen]);
+  }, [commandPaletteOpen, shortcutsOpen, setCommandPaletteOpen, setShortcutsOpen, navigate]);
 
   return (
     <div className="relative flex h-screen overflow-hidden text-cv-text-primary font-sans">

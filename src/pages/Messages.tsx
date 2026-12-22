@@ -74,7 +74,7 @@ export function Messages() {
     <div className="space-y-6 pb-6 flex flex-col h-[calc(100vh-120px)]">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Messages & Communication</h1>
+        <h1 className="text-2xl font-bold text-cv-text-primary tracking-tight">Messages & Communication</h1>
         <p className="text-sm text-slate-500 mt-1">
           Direct messaging channel between client stakeholders and CodeVStudio project managers.
         </p>
@@ -89,7 +89,7 @@ export function Messages() {
           icon={<MessageSquare size={24} />}
         />
       ) : (
-        <div className="flex-1 bg-white border border-slate-200/90 rounded-2xl shadow-xs flex flex-col overflow-hidden">
+        <div className="flex-1 cv-glass-strong border border-cv-border rounded-2xl shadow-xs flex flex-col overflow-hidden">
           {/* Channel Header */}
           <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
             <div className="flex items-center gap-2.5">
@@ -97,7 +97,7 @@ export function Messages() {
                 <MessageSquare size={16} />
               </div>
               <div>
-                <span className="text-xs font-bold text-slate-900 block leading-tight">
+                <span className="text-xs font-bold text-cv-text-primary block leading-tight">
                   Direct Workspace Thread
                 </span>
                 <span className="text-[11px] text-slate-400">
@@ -116,7 +116,7 @@ export function Messages() {
                 <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-3">
                   <MessageSquare size={20} />
                 </div>
-                <h4 className="text-sm font-bold text-slate-900">Start the conversation</h4>
+                <h4 className="text-sm font-bold text-cv-text-primary">Start the conversation</h4>
                 <p className="text-xs text-slate-500 max-w-sm mt-1">
                   Send a message below to coordinate deliverables, feedback, or support queries.
                 </p>
@@ -155,13 +155,13 @@ export function Messages() {
           </div>
 
           {/* Composer Input Bar */}
-          <form onSubmit={sendMessage} className="p-3 border-t border-slate-100 bg-white flex items-center gap-2">
+          <form onSubmit={sendMessage} className="p-3 border-t border-cv-border bg-cv-surface/50 flex items-center gap-2">
             <input
               type="text"
               placeholder="Type your message..."
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              className="flex-1 px-4 py-2.5 bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200 focus:border-blue-500 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-blue-500/20 transition-all"
+              className="flex-1 px-4 py-2.5 bg-cv-surface hover:bg-cv-surface-hover border border-cv-border focus:border-cv-primary rounded-xl text-xs text-cv-text-primary placeholder:text-cv-text-muted outline-none focus:ring-2 focus:ring-cv-primary/20 transition-all"
             />
             <button
               type="submit"
