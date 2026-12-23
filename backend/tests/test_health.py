@@ -28,7 +28,7 @@ def test_production_env_validation_and_postgres_ssl():
             CORS_ORIGINS="",
         ).validate_startup()
 
-    # Normalizes postgres:// -> postgresql+psycopg2:// and appends sslmode=require
+    # Normalizes postgres:// -> postgresql+psycopg:// and appends sslmode=require
     prod = Settings(
         ENVIRONMENT="production",
         DATABASE_URL="postgres://u:p@ep-cool.aws.neon.tech:5432/crm",
@@ -36,4 +36,4 @@ def test_production_env_validation_and_postgres_ssl():
         CORS_ORIGINS="https://crm-peach-phi.vercel.app",
     )
     prod.validate_startup()
-    assert prod.SQLALCHEMY_DATABASE_URI == "postgresql+psycopg2://u:p@ep-cool.aws.neon.tech:5432/crm?sslmode=require"
+    assert prod.SQLALCHEMY_DATABASE_URI == "postgresql+psycopg://u:p@ep-cool.aws.neon.tech:5432/crm?sslmode=require"

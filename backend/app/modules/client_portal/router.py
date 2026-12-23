@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.db.database import get_db
 from app.db.models import Company, Project, Milestone, Invoice, FileItem, Message, Proposal, User
 from app.api import deps
+from app.shared.rbac import resolve_user_role
 
 router = APIRouter()
 
@@ -13,10 +14,16 @@ def client_portal_overview(
     db: Session = Depends(get_db),
     current_user: User = Depends(deps.get_current_active_user),
 ):
-    cid = current_user.company_id if not current_user.is_admin else (company_id or current_user.company_id)
-    if not cid:
-        first_comp = db.query(Company).first()
-        cid = first_comp.id if first_comp else None
+    role = resolve_user_role(current_user)
+    if role == "client":
+        if company_id is not None and current_user.company_id != company_id:
+            raise HTTPException(status_code=403, detail="Access restricted to your own company.")
+        cid = current_user.company_id
+    elif current_user.is_admin or role in ("pm", "sales", "finance"):
+        cid = company_id or current_user.company_id
+    else:
+        raise HTTPException(status_code=403, detail="Not permitted to access client portal overview.")
+
     if not cid:
         return {"company": None, "projects": [], "milestones": [], "invoices": [], "proposals": [], "files": [], "messages": []}
 

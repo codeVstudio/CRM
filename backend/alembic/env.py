@@ -42,7 +42,7 @@ def run_migrations_offline() -> None:
     script output.
 
     """
-    url = settings.SQLALCHEMY_DATABASE_URI.replace("postgresql+asyncpg", "postgresql+psycopg2")
+    url = settings.MIGRATION_DATABASE_URI
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -62,11 +62,16 @@ def run_migrations_online() -> None:
 
     """
     configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = settings.SQLALCHEMY_DATABASE_URI.replace("postgresql+asyncpg", "postgresql+psycopg2")
+    migration_url = settings.MIGRATION_DATABASE_URI
+    configuration["sqlalchemy.url"] = migration_url
+    connect_args = {}
+    if migration_url.startswith("postgresql+psycopg://") and ":6543" in migration_url:
+        connect_args["prepare_threshold"] = None
     connectable = engine_from_config(
         configuration,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=connect_args,
     )
 
     with connectable.connect() as connection:

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from app.db.database import get_db
+from app.core.config import settings
 
 router = APIRouter()
 
@@ -13,7 +14,10 @@ def check_health(response: Response, db: Session = Depends(get_db)):
         return {"status": "ok", "database": "connected"}
     except Exception as e:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-        return {"status": "error", "database": "disconnected", "detail": str(e)}
+        payload = {"status": "error", "database": "disconnected"}
+        if not settings.is_production:
+            payload["detail"] = str(e)
+        return payload
 
 
 @router.get("/db-health")

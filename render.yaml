@@ -15,4 +15,4 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        value: https://crm-peach-phi.vercel.app
+        value: https://crm.codevstudio.in,https://crm-peach-phi.vercel.app

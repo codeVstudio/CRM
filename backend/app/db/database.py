@@ -5,13 +5,21 @@ from sqlalchemy.pool import NullPool
 from app.core.config import settings
 
 uri = settings.SQLALCHEMY_DATABASE_URI
-connect_args = {"check_same_thread": False} if uri.startswith("sqlite") else {}
+is_sqlite = uri.startswith("sqlite")
+is_psycopg3 = uri.startswith("postgresql+psycopg://")
+is_transaction_pooler = (":6543/" in uri) or ("pooler.supabase.com" in uri and ":6543" in uri)
+
+connect_args: dict = {}
+if is_sqlite:
+    connect_args["check_same_thread"] = False
+elif is_psycopg3 and (is_transaction_pooler or settings.is_production):
+    connect_args["prepare_threshold"] = None
 
 engine_kwargs: dict = {
     "connect_args": connect_args,
     "pool_pre_ping": True,
 }
-if os.getenv("VERCEL") and not uri.startswith("sqlite"):
+if not is_sqlite and (os.getenv("VERCEL") or settings.is_production or is_transaction_pooler):
     engine_kwargs["poolclass"] = NullPool
 
 engine = create_engine(uri, **engine_kwargs)

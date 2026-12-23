@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
 
     DATABASE_URL: Optional[str] = None
+    MIGRATION_DATABASE_URL: Optional[str] = None
     POSTGRES_SERVER: str = "localhost"
     POSTGRES_USER: str = "postgres"
     POSTGRES_PASSWORD: str = "postgres"
@@ -40,7 +41,14 @@ class Settings(BaseSettings):
     LLM_API_KEY: Optional[str] = None
     LLM_MODEL: str = "gpt-4o-mini"
 
-    # Optional email/discovery keys
+    # Optional email/discovery/storage keys
+    SUPABASE_URL: Optional[str] = None
+    SUPABASE_SECRET_KEY: Optional[str] = None
+    SUPABASE_SERVICE_ROLE_KEY: Optional[str] = None
+    STORAGE_BUCKET: str = "crm-files"
+    EMAIL_API_KEY: Optional[str] = None
+    EMAIL_FROM: Optional[str] = None
+    AI_API_KEY: Optional[str] = None
     ACQUISITION_DISCOVERY_API_KEY: Optional[str] = None
     ACQUISITION_DISCOVERY_CX: Optional[str] = None
     ACQUISITION_AI_API_KEY: Optional[str] = None
@@ -73,28 +81,52 @@ class Settings(BaseSettings):
         return [i.strip() for i in s.split(",") if i.strip()]
 
     @property
+    def supabase_secret(self) -> Optional[str]:
+        return self.SUPABASE_SECRET_KEY or self.SUPABASE_SERVICE_ROLE_KEY
+
+    @staticmethod
+    def _normalize_pg_uri(raw_uri: str, *, prefer_psycopg3: bool) -> str:
+        uri = raw_uri.strip()
+        if uri.startswith("postgres://"):
+            driver = "postgresql+psycopg://" if prefer_psycopg3 else "postgresql+psycopg2://"
+            uri = driver + uri[len("postgres://") :]
+        elif uri.startswith("postgresql://"):
+            driver = "postgresql+psycopg://" if prefer_psycopg3 else "postgresql+psycopg2://"
+            uri = driver + uri[len("postgresql://") :]
+        elif uri.startswith("postgresql+asyncpg://"):
+            driver = "postgresql+psycopg://" if prefer_psycopg3 else "postgresql+psycopg2://"
+            uri = driver + uri[len("postgresql+asyncpg://") :]
+
+        if uri.startswith(("postgresql+psycopg://", "postgresql+psycopg2://")):
+            is_local_pg = "@localhost" in uri or "@127.0.0.1" in uri
+            if not is_local_pg and "sslmode=" not in uri:
+                sep = "&" if "?" in uri else "?"
+                uri = f"{uri}{sep}sslmode=require"
+        return uri
+
+    @property
     def SQLALCHEMY_DATABASE_URI(self) -> str:
         if self.DATABASE_URL:
-            uri = self.DATABASE_URL.strip()
-            if uri.startswith("postgres://"):
-                uri = "postgresql+psycopg2://" + uri[len("postgres://") :]
-            elif uri.startswith("postgresql://"):
-                uri = "postgresql+psycopg2://" + uri[len("postgresql://") :]
-
-            if uri.startswith("postgresql+psycopg2://"):
-                is_local_pg = "@localhost" in uri or "@127.0.0.1" in uri
-                if not is_local_pg and "sslmode=" not in uri:
-                    sep = "&" if "?" in uri else "?"
-                    uri = f"{uri}{sep}sslmode=require"
-            return uri
+            raw = self.DATABASE_URL.strip()
+            is_local_raw = "@localhost" in raw or "@127.0.0.1" in raw or raw.startswith("sqlite")
+            return self._normalize_pg_uri(raw, prefer_psycopg3=(self.is_production or not is_local_raw))
 
         encoded_password = quote_plus(self.POSTGRES_PASSWORD)
         is_local_pg = self.POSTGRES_SERVER in {"localhost", "127.0.0.1"}
         ssl_q = "" if is_local_pg else "?sslmode=require"
+        driver = "postgresql+psycopg2" if is_local_pg and not self.is_production else "postgresql+psycopg"
         return (
-            f"postgresql+psycopg2://{self.POSTGRES_USER}:{encoded_password}"
+            f"{driver}://{self.POSTGRES_USER}:{encoded_password}"
             f"@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}{ssl_q}"
         )
+
+    @property
+    def MIGRATION_DATABASE_URI(self) -> str:
+        if self.MIGRATION_DATABASE_URL and self.MIGRATION_DATABASE_URL.strip():
+            raw = self.MIGRATION_DATABASE_URL.strip()
+            is_local_raw = "@localhost" in raw or "@127.0.0.1" in raw or raw.startswith("sqlite")
+            return self._normalize_pg_uri(raw, prefer_psycopg3=(self.is_production or not is_local_raw))
+        return self.SQLALCHEMY_DATABASE_URI
 
     def validate_startup(self) -> None:
         if not self.is_production:

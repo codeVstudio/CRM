@@ -8,6 +8,7 @@ from app.db.database import get_db
 from app.db.models import User, RefreshToken
 from app.schemas.user import UserCreate, UserResponse, Token
 from app.core import security
+from app.core.config import settings
 from app.api import deps
 from app.shared.audit import record_audit_log
 
@@ -35,13 +36,16 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
             status_code=400,
             detail="The user with this email already exists in the system.",
         )
+    assigned_role = "client" if settings.is_production else (user_in.role or "client")
+    if assigned_role == "admin":
+        assigned_role = "client"
     user = User(
         email=user_in.email.lower(),
         name=user_in.name,
         hashed_password=security.get_password_hash(user_in.password),
         status="registered",
         is_admin=False,
-        role=user_in.role or "client",
+        role=assigned_role,
         modules=[],
     )
     db.add(user)
@@ -103,6 +107,19 @@ def refresh_token(payload: RefreshRequest, db: Session = Depends(get_db)):
     return {"access_token": new_access, "refresh_token": new_refresh, "token_type": "bearer"}
 
 
+@router.post("/logout")
+def logout(payload: RefreshRequest, db: Session = Depends(get_db)):
+    stored = (
+        db.query(RefreshToken)
+        .filter(RefreshToken.token == payload.refresh_token, RefreshToken.revoked == False)
+        .first()
+    )
+    if stored:
+        stored.revoked = True
+        db.commit()
+    return {"logged_out": True}
+
+
 @router.post("/forgot-password")
 def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == req.email.lower()).first()
@@ -110,10 +127,12 @@ def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
         return {"message": "If an account exists, a reset link has been generated."}
     token = security.generate_reset_token()
     user.reset_token = token
-    user.reset_token_expires = datetime.now(timezone.utc) + timedelta(hours=2)
+    user.reset_token_expires = datetime.now(timezone.utc) + timedelta(minutes=30)
     db.commit()
-    # Return reset_token only in local dev for testing/demo; in production send via email
-    return {"message": "Password reset instructions generated.", "dev_reset_token": token}
+    resp = {"message": "If an account exists, a reset link has been generated."}
+    if not settings.is_production:
+        resp["dev_reset_token"] = token
+    return resp
 
 
 @router.post("/reset-password")
@@ -121,6 +140,15 @@ def reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.reset_token == req.token).first()
     if not user:
         raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    exp = user.reset_token_expires
+    if exp is not None:
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        if exp < datetime.now(timezone.utc):
+            user.reset_token = None
+            user.reset_token_expires = None
+            db.commit()
+            raise HTTPException(status_code=400, detail="Invalid or expired reset token")
     user.hashed_password = security.get_password_hash(req.new_password)
     user.reset_token = None
     user.reset_token_expires = None

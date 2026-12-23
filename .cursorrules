@@ -1,0 +1,12 @@
+# .cursorrules — codeVstudio CRM
+
+- Always inspect the existing module before making changes.
+- Implement one task at a time; provide a concise plan before editing more than 3 files.
+- Preserve existing working UI/UX, routes, and API contracts.
+- Never use TypeScript `any` or mock data in production components.
+- Use `Decimal` for all backend monetary calculations (never `float`).
+- Every database schema change requires a new Alembic migration; never stamp past migrations.
+- Enforce RBAC and client `company_id` isolation on every backend endpoint.
+- Escape CSV exports against formula injection (`=`, `+`, `-`, `@`).
+- Never commit secrets or `.env` files.
+- Never fabricate test results; mark unverified checks as NOT VERIFIED.

@@ -7,7 +7,7 @@ from app.db.database import get_db
 from app.db.models import Deal, Company, PipelineStage, User
 from app.api import deps
 from app.shared.audit import record_audit_log
-from app.shared.rbac import filter_fields_for_role
+from app.shared.rbac import filter_fields_for_role, require_module_write, resolve_user_role
 
 router = APIRouter()
 
@@ -86,6 +86,8 @@ def list_deals(
     db: Session = Depends(get_db),
     current_user: User = Depends(deps.get_current_active_user),
 ):
+    if resolve_user_role(current_user) == "client":
+        raise HTTPException(status_code=403, detail="Clients cannot access internal sales pipeline.")
     q = db.query(Deal)
     if stage:
         q = q.filter(Deal.stage == stage)
@@ -97,7 +99,7 @@ def list_deals(
 def create_deal(
     payload: DealCreatePayload,
     db: Session = Depends(get_db),
-    current_user: User = Depends(deps.get_current_active_user),
+    current_user: User = Depends(require_module_write("deals")),
 ):
     stage_cfg = db.query(PipelineStage).filter(PipelineStage.slug == payload.stage).first()
     prob = payload.probability if payload.probability is not None else (stage_cfg.probability if stage_cfg else 25)
@@ -126,11 +128,13 @@ def move_deal_stage(
     deal_id: int,
     payload: DealStageMovePayload,
     db: Session = Depends(get_db),
-    current_user: User = Depends(deps.get_current_active_user),
+    current_user: User = Depends(require_module_write("deals")),
 ):
     deal = db.query(Deal).filter(Deal.id == deal_id).first()
     if not deal:
         raise HTTPException(status_code=404, detail="Deal not found")
+    if payload.stage == "lost" and not (payload.win_loss_reason and payload.win_loss_reason.strip()):
+        raise HTTPException(status_code=400, detail="A reason is required when marking a deal as lost.")
     stage_cfg = db.query(PipelineStage).filter(PipelineStage.slug == payload.stage).first()
     deal.stage = payload.stage
     deal.stage_entered_at = datetime.now(timezone.utc)
@@ -155,8 +159,10 @@ def move_deal_stage(
 @router.get("/forecast")
 def deal_forecast(
     db: Session = Depends(get_db),
-    _: User = Depends(deps.get_current_active_user),
+    current_user: User = Depends(deps.get_current_active_user),
 ):
+    if resolve_user_role(current_user) in ("client", "developer"):
+        raise HTTPException(status_code=403, detail="Not permitted to access revenue forecast.")
     deals = db.query(Deal).all()
     by_stage: dict[str, dict] = {}
     total_pipeline = 0

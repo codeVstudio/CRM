@@ -18,6 +18,7 @@ from app.db.models import (
     User,
 )
 from app.api import deps
+from app.shared.rbac import resolve_user_role
 
 router = APIRouter()
 
@@ -26,8 +27,13 @@ router = APIRouter()
 def get_client_thread(
     company_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(deps.get_current_active_user),
+    current_user: User = Depends(deps.get_current_active_user),
 ):
+    role = resolve_user_role(current_user)
+    if role == "client" and current_user.company_id != company_id:
+        raise HTTPException(status_code=403, detail="Access restricted to your own company.")
+    if role == "developer":
+        raise HTTPException(status_code=403, detail="Developers do not have access to client thread.")
     company = db.query(Company).filter(Company.id == company_id).first()
     if not company:
         raise HTTPException(status_code=404, detail="Client company not found")

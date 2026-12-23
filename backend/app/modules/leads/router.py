@@ -6,6 +6,7 @@ from app.db.database import get_db
 from app.db.models import Lead, Company, Contact, Deal, Activity, User
 from app.api import deps
 from app.shared.audit import record_audit_log
+from app.shared.rbac import require_module_write, resolve_user_role
 from app.modules.leads.service import compute_lead_score, pick_round_robin_owner, find_duplicate_lead
 
 router = APIRouter()
@@ -26,6 +27,7 @@ class LeadCreatePayload(BaseModel):
     notes: Optional[str] = None
     auto_assign: bool = True
     allow_duplicate: bool = False
+    website_honeypot: Optional[str] = None
     custom_fields: dict[str, Any] = {}
 
 
@@ -66,8 +68,10 @@ def list_leads(
     stage: Optional[str] = None,
     source: Optional[str] = None,
     db: Session = Depends(get_db),
-    _: User = Depends(deps.get_current_active_user),
+    current_user: User = Depends(deps.get_current_active_user),
 ):
+    if resolve_user_role(current_user) == "client":
+        raise HTTPException(status_code=403, detail="Clients cannot access internal leads.")
     q = db.query(Lead)
     if stage:
         q = q.filter(Lead.acquisition_stage == stage)
@@ -81,7 +85,7 @@ def list_leads(
 def create_lead(
     payload: LeadCreatePayload,
     db: Session = Depends(get_db),
-    current_user: User = Depends(deps.get_current_active_user),
+    current_user: User = Depends(require_module_write("leads")),
 ):
     if not payload.allow_duplicate:
         dup = find_duplicate_lead(db, payload.email, payload.website_url, payload.business_name)
@@ -121,6 +125,8 @@ def create_lead(
 
 @router.post("/public-capture")
 def public_lead_capture(payload: LeadCreatePayload, db: Session = Depends(get_db)):
+    if payload.website_honeypot and payload.website_honeypot.strip():
+        raise HTTPException(status_code=400, detail="Spam submission rejected.")
     owner_id = pick_round_robin_owner(db)
     lead = Lead(
         business_name=payload.business_name,
@@ -174,7 +180,7 @@ def detect_duplicates(
 def merge_leads(
     payload: LeadMergePayload,
     db: Session = Depends(get_db),
-    current_user: User = Depends(deps.get_current_active_user),
+    current_user: User = Depends(require_module_write("leads")),
 ):
     primary = db.query(Lead).filter(Lead.id == payload.primary_id).first()
     dup = db.query(Lead).filter(Lead.id == payload.duplicate_id).first()
@@ -196,11 +202,19 @@ def merge_leads(
 def convert_lead_to_client_and_deal(
     lead_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(deps.get_current_active_user),
+    current_user: User = Depends(require_module_write("leads")),
 ):
     lead = db.query(Lead).filter(Lead.id == lead_id).first()
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
+    if lead.acquisition_stage == "converted" and lead.converted_company_id and lead.converted_deal_id:
+        return {
+            "lead_id": lead.id,
+            "company_id": lead.converted_company_id,
+            "contact_id": None,
+            "deal_id": lead.converted_deal_id,
+            "already_converted": True,
+        }
 
     company = db.query(Company).filter(Company.name.ilike(lead.business_name)).first()
     if not company:
