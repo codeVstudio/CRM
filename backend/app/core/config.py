@@ -66,19 +66,28 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> list[str]:
         raw = self.CORS_ORIGINS if self.CORS_ORIGINS is not None else self.BACKEND_CORS_ORIGINS
+        items: list[str] = []
         if isinstance(raw, list):
-            return [o.strip() for o in raw if o and o.strip()]
-        s = raw.strip()
-        if not s:
-            return []
-        if s.startswith("["):
-            try:
-                parsed = json.loads(s)
-                if isinstance(parsed, list):
-                    return [str(o).strip() for o in parsed if str(o).strip()]
-            except json.JSONDecodeError:
-                pass
-        return [i.strip() for i in s.split(",") if i.strip()]
+            items = [str(o) for o in raw if o]
+        else:
+            s = raw.strip()
+            if not s:
+                return []
+            if s.startswith("["):
+                try:
+                    parsed = json.loads(s)
+                    if isinstance(parsed, list):
+                        items = [str(o) for o in parsed if o]
+                except json.JSONDecodeError:
+                    items = s.split(",")
+            else:
+                items = s.split(",")
+        normalized: list[str] = []
+        for item in items:
+            origin = item.strip().rstrip("/")
+            if origin and origin not in normalized:
+                normalized.append(origin)
+        return normalized
 
     @property
     def supabase_secret(self) -> Optional[str]:

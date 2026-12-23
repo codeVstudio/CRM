@@ -23,17 +23,19 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-origins = settings.cors_origins_list
-if not origins and not settings.is_production:
-    origins = ["*"]
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+REQUIRED_PRODUCTION_ORIGINS = (
+    "https://crm.codevstudio.in",
+    "https://crm-peach-phi.vercel.app",
 )
+
+origins = list(settings.cors_origins_list)
+if settings.is_production:
+    for required_origin in REQUIRED_PRODUCTION_ORIGINS:
+        if required_origin not in origins:
+            origins.append(required_origin)
+    origins = [o for o in origins if o != "*"]
+elif not origins:
+    origins = ["*"]
 
 
 @app.middleware("http")
@@ -50,6 +52,16 @@ async def add_security_headers(request: Request, call_next):
     if settings.is_production:
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
+
+
+# Register CORSMiddleware LAST so it wraps outermost (handles OPTIONS preflight & error responses)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials="*" not in origins,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With", "X-CSRF-Token"],
+)
 
 
 @app.exception_handler(Exception)
