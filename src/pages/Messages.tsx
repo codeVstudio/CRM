@@ -75,7 +75,7 @@ export function Messages() {
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-cv-text-primary tracking-tight">Messages & Communication</h1>
-        <p className="text-sm text-slate-500 mt-1">
+        <p className="text-sm text-cv-text-muted mt-1">
           Direct messaging channel between client stakeholders and CodeVStudio project managers.
         </p>
       </div>
@@ -91,16 +91,16 @@ export function Messages() {
       ) : (
         <div className="flex-1 cv-glass-strong border border-cv-border rounded-2xl shadow-xs flex flex-col overflow-hidden">
           {/* Channel Header */}
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+          <div className="p-4 border-b border-cv-border flex items-center justify-between bg-cv-surface/60">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-xs">
+              <div className="w-8 h-8 rounded-xl bg-cv-primary-light text-cv-primary flex items-center justify-center font-bold text-xs">
                 <MessageSquare size={16} />
               </div>
               <div>
                 <span className="text-xs font-bold text-cv-text-primary block leading-tight">
                   Direct Workspace Thread
                 </span>
-                <span className="text-[11px] text-slate-400">
+                <span className="text-[11px] text-cv-text-muted">
                   {messages.length} messages in conversation
                 </span>
               </div>
@@ -110,14 +110,14 @@ export function Messages() {
           {/* Messages Stream */}
           <div className="flex-1 p-6 overflow-y-auto space-y-4">
             {loading ? (
-              <div className="text-center py-12 text-sm text-slate-400">Loading conversation...</div>
+              <div className="text-center py-12 text-sm text-cv-text-muted">Loading conversation...</div>
             ) : messages.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center p-8">
-                <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-3">
+                <div className="w-12 h-12 rounded-2xl bg-cv-primary-light text-cv-primary flex items-center justify-center mb-3">
                   <MessageSquare size={20} />
                 </div>
                 <h4 className="text-sm font-bold text-cv-text-primary">Start the conversation</h4>
-                <p className="text-xs text-slate-500 max-w-sm mt-1">
+                <p className="text-xs text-cv-text-muted max-w-sm mt-1">
                   Send a message below to coordinate deliverables, feedback, or support queries.
                 </p>
               </div>
@@ -130,10 +130,10 @@ export function Messages() {
                     className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
                   >
                     <div className="flex items-center gap-1.5 mb-1 px-1">
-                      <span className="text-[11px] font-semibold text-slate-600">
+                      <span className="text-[11px] font-semibold text-cv-text-secondary">
                         {isMe ? 'You' : (msg.sender?.name || 'CodeVStudio Staff')}
                       </span>
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-[10px] text-cv-text-muted">
                         {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </div>
@@ -141,8 +141,8 @@ export function Messages() {
                     <div
                       className={`max-w-md px-4 py-2.5 rounded-2xl text-xs leading-relaxed shadow-2xs ${
                         isMe 
-                          ? 'bg-blue-600 text-white rounded-tr-xs' 
-                          : 'bg-slate-100 text-slate-800 rounded-tl-xs'
+                          ? 'bg-cv-primary text-white rounded-tr-xs' 
+                          : 'bg-cv-surface text-cv-text-primary border border-cv-border rounded-tl-xs'
                       }`}
                     >
                       {msg.content}

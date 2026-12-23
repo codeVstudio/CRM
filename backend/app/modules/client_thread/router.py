@@ -30,10 +30,10 @@ def get_client_thread(
     current_user: User = Depends(deps.get_current_active_user),
 ):
     role = resolve_user_role(current_user)
-    if role == "client" and current_user.company_id != company_id:
+    if role == "hr":
+        raise HTTPException(status_code=403, detail="HR does not have access to client thread.")
+    if role == "user" and current_user.company_id != company_id:
         raise HTTPException(status_code=403, detail="Access restricted to your own company.")
-    if role == "developer":
-        raise HTTPException(status_code=403, detail="Developers do not have access to client thread.")
     company = db.query(Company).filter(Company.id == company_id).first()
     if not company:
         raise HTTPException(status_code=404, detail="Client company not found")

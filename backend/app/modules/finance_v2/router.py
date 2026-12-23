@@ -75,22 +75,8 @@ def _next_invoice_number(db: Session) -> str:
 @router.get("/summary")
 def finance_summary(db: Session = Depends(get_db), current_user: User = Depends(deps.get_current_active_user)):
     role = resolve_user_role(current_user)
-    if role == "developer":
-        raise HTTPException(status_code=403, detail="Role 'developer' cannot access financial summaries.")
-    if role == "client":
-        if not current_user.company_id:
-            return {"currency": "INR", "total_invoiced": 0, "total_paid": 0, "outstanding": 0, "total_expenses": 0, "net_profit": 0, "monthly_retainer_mrr": 0}
-        invoices = db.query(Invoice).filter(Invoice.company_id == current_user.company_id).all()
-        payments = db.query(Payment).filter(Payment.company_id == current_user.company_id).all()
-        return {
-            "currency": "INR",
-            "total_invoiced": sum(i.total_amount for i in invoices),
-            "total_paid": sum(p.amount for p in payments),
-            "outstanding": sum(i.total_amount for i in invoices if i.status in ("sent", "overdue")),
-            "total_expenses": 0,
-            "net_profit": 0,
-            "monthly_retainer_mrr": 0,
-        }
+    if role != "super_admin":
+        raise HTTPException(status_code=403, detail=f"Role '{role}' cannot access financial summaries.")
 
     invoices = db.query(Invoice).all()
     payments = db.query(Payment).all()
@@ -117,10 +103,10 @@ def finance_summary(db: Session = Depends(get_db), current_user: User = Depends(
 @router.get("/invoices")
 def list_invoices_v2(db: Session = Depends(get_db), current_user: User = Depends(deps.get_current_active_user)):
     role = resolve_user_role(current_user)
-    if role == "developer":
-        raise HTTPException(status_code=403, detail="Role 'developer' cannot access invoices.")
+    if role == "hr":
+        raise HTTPException(status_code=403, detail="Role 'hr' cannot access invoices.")
     q = db.query(Invoice)
-    if role == "client":
+    if role == "user":
         if not current_user.company_id:
             return []
         q = q.filter(Invoice.company_id == current_user.company_id)
@@ -203,9 +189,9 @@ def record_invoice_payment(
 @router.get("/retainers")
 def list_retainers(db: Session = Depends(get_db), current_user: User = Depends(deps.get_current_active_user)):
     role = resolve_user_role(current_user)
-    if role == "developer":
-        raise HTTPException(status_code=403, detail="Role 'developer' cannot access retainers.")
-    if role == "client":
+    if role == "hr":
+        raise HTTPException(status_code=403, detail="Role 'hr' cannot access retainers.")
+    if role == "user":
         if not current_user.company_id:
             return []
         return db.query(Retainer).filter(Retainer.company_id == current_user.company_id).order_by(Retainer.created_at.desc()).all()
@@ -230,7 +216,7 @@ def create_retainer(
 @router.get("/expenses")
 def list_expenses(db: Session = Depends(get_db), current_user: User = Depends(deps.get_current_active_user)):
     role = resolve_user_role(current_user)
-    if role in ("client", "developer"):
+    if role != "super_admin":
         raise HTTPException(status_code=403, detail=f"Role '{role}' cannot access expenses.")
     return db.query(Expense).order_by(Expense.incurred_at.desc()).all()
 

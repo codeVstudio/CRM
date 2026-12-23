@@ -1,0 +1,783 @@
+from datetime import datetime, timezone
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, EmailStr
+from sqlalchemy.orm import Session
+from app.db.database import get_db
+from app.db.models import (
+    User,
+    HrCandidate,
+    HrProfile,
+    HrOnboardingItem,
+    HrAttendanceRecord,
+    HrLeaveRequest,
+    HrEvaluation,
+    HrInternshipProgress,
+)
+from app.core import security
+from app.shared.rbac import require_hr_or_super_admin
+from app.shared.audit import record_audit_log
+
+router = APIRouter()
+
+
+# --- Schemas ---
+
+class CandidateCreate(BaseModel):
+    name: str
+    email: EmailStr
+    phone: Optional[str] = None
+    position: str
+    stage: str = "applied"
+    interview_at: Optional[datetime] = None
+    feedback: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class CandidateUpdate(BaseModel):
+    name: Optional[str] = None
+    phone: Optional[str] = None
+    position: Optional[str] = None
+    stage: Optional[str] = None
+    interview_at: Optional[datetime] = None
+    feedback: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class ProfileCreate(BaseModel):
+    person_type: str = "employee"  # employee | intern
+    full_name: str
+    email: EmailStr
+    phone: Optional[str] = None
+    department: Optional[str] = None
+    designation: Optional[str] = None
+    status: str = "active"
+    mentor_name: Optional[str] = None
+    assigned_project: Optional[str] = None
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    notes: Optional[str] = None
+    create_user_account: bool = False
+    password: Optional[str] = None
+
+
+class ProfileUpdate(BaseModel):
+    full_name: Optional[str] = None
+    phone: Optional[str] = None
+    department: Optional[str] = None
+    designation: Optional[str] = None
+    status: Optional[str] = None
+    mentor_name: Optional[str] = None
+    assigned_project: Optional[str] = None
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class OnboardingCreate(BaseModel):
+    profile_id: int
+    title: str
+    task_type: str = "task"
+    status: str = "pending"
+    document_submitted: bool = False
+    due_date: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class OnboardingUpdate(BaseModel):
+    title: Optional[str] = None
+    status: Optional[str] = None
+    document_submitted: Optional[bool] = None
+    due_date: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class AttendanceCreate(BaseModel):
+    profile_id: int
+    attendance_date: str
+    status: str = "present"
+    check_in: Optional[str] = None
+    check_out: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class LeaveCreate(BaseModel):
+    profile_id: int
+    leave_type: str = "casual"
+    start_date: str
+    end_date: str
+    days: int = 1
+    reason: Optional[str] = None
+
+
+class LeaveReview(BaseModel):
+    status: str  # approved | rejected
+
+
+class EvaluationCreate(BaseModel):
+    profile_id: int
+    evaluation_type: str = "employee"
+    period: str
+    rating: int = 3
+    feedback: Optional[str] = None
+    status: str = "draft"
+
+
+class EvaluationUpdate(BaseModel):
+    period: Optional[str] = None
+    rating: Optional[int] = None
+    feedback: Optional[str] = None
+    status: Optional[str] = None
+
+
+class ProgressCreate(BaseModel):
+    profile_id: int
+    milestone_title: str
+    task_completion_pct: int = 0
+    mentor_feedback: Optional[str] = None
+    status: str = "in_progress"
+    review_date: Optional[str] = None
+
+
+class ProgressUpdate(BaseModel):
+    milestone_title: Optional[str] = None
+    task_completion_pct: Optional[int] = None
+    mentor_feedback: Optional[str] = None
+    status: Optional[str] = None
+    review_date: Optional[str] = None
+
+
+# --- Helpers ---
+
+def _profile_map(db: Session) -> dict[int, str]:
+    return {p.id: p.full_name for p in db.query(HrProfile.id, HrProfile.full_name).all()}
+
+
+def _require_profile(db: Session, profile_id: int) -> HrProfile:
+    prof = db.query(HrProfile).filter(HrProfile.id == profile_id).first()
+    if not prof:
+        raise HTTPException(status_code=404, detail="HR profile not found.")
+    return prof
+
+
+# --- Dashboard ---
+
+@router.get("/dashboard")
+def hr_dashboard(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_hr_or_super_admin),
+):
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    total_employees = db.query(HrProfile).filter(HrProfile.person_type == "employee").count()
+    total_interns = db.query(HrProfile).filter(HrProfile.person_type == "intern").count()
+    active_people = db.query(HrProfile).filter(HrProfile.status == "active").count()
+    pending_candidates = db.query(HrCandidate).filter(HrCandidate.stage.in_(["applied", "screening", "interview"])).count()
+    today_att = db.query(HrAttendanceRecord).filter(HrAttendanceRecord.attendance_date == today).all()
+    pending_leaves = db.query(HrLeaveRequest).filter(HrLeaveRequest.status == "pending").count()
+    pending_onboarding = db.query(HrOnboardingItem).filter(HrOnboardingItem.status != "completed").count()
+    progress_rows = db.query(HrInternshipProgress).all()
+    avg_progress = (
+        round(sum(r.task_completion_pct for r in progress_rows) / len(progress_rows))
+        if progress_rows
+        else 0
+    )
+
+    return {
+        "total_employees": total_employees,
+        "total_interns": total_interns,
+        "active_people": active_people,
+        "pending_candidates": pending_candidates,
+        "today_attendance": {
+            "date": today,
+            "present": sum(1 for a in today_att if a.status == "present"),
+            "late": sum(1 for a in today_att if a.status == "late"),
+            "absent": sum(1 for a in today_att if a.status == "absent"),
+            "total": len(today_att),
+        },
+        "pending_leaves": pending_leaves,
+        "pending_onboarding": pending_onboarding,
+        "avg_internship_progress_pct": avg_progress,
+    }
+
+
+# --- Recruitment & Candidates ---
+
+@router.get("/candidates")
+def list_candidates(
+    stage: Optional[str] = None,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_hr_or_super_admin),
+):
+    q = db.query(HrCandidate)
+    if stage:
+        q = q.filter(HrCandidate.stage == stage)
+    return q.order_by(HrCandidate.created_at.desc()).all()
+
+
+@router.post("/candidates", status_code=status.HTTP_201_CREATED)
+def create_candidate(
+    payload: CandidateCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_hr_or_super_admin),
+):
+    item = HrCandidate(
+        **payload.model_dump(),
+        created_by=user.id,
+    )
+    item.email = payload.email.lower()
+    db.add(item)
+    db.flush()
+    record_audit_log(db, actor_id=user.id, action="hr_create_candidate", entity_type="hr_candidate", entity_id=item.id)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.patch("/candidates/{candidate_id}")
+def update_candidate(
+    candidate_id: int,
+    payload: CandidateUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_hr_or_super_admin),
+):
+    item = db.query(HrCandidate).filter(HrCandidate.id == candidate_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Candidate not found.")
+    for k, v in payload.model_dump(exclude_unset=True).items():
+        setattr(item, k, v)
+    record_audit_log(db, actor_id=user.id, action="hr_update_candidate", entity_type="hr_candidate", entity_id=item.id)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+# --- Employee & Intern Profiles ---
+
+@router.get("/profiles")
+def list_profiles(
+    person_type: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+    status_filter: Optional[str] = Query(None, alias="status"),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_hr_or_super_admin),
+):
+    q = db.query(HrProfile)
+    if person_type in ("employee", "intern"):
+        q = q.filter(HrProfile.person_type == person_type)
+    if status_filter:
+        q = q.filter(HrProfile.status == status_filter)
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        q = q.filter(
+            HrProfile.full_name.ilike(term)
+            | HrProfile.email.ilike(term)
+            | HrProfile.department.ilike(term)
+            | HrProfile.mentor_name.ilike(term)
+        )
+    profiles = q.order_by(HrProfile.created_at.desc()).all()
+    out = []
+    for p in profiles:
+        prog_rows = db.query(HrInternshipProgress).filter(HrInternshipProgress.profile_id == p.id).all()
+        avg_pct = round(sum(r.task_completion_pct for r in prog_rows) / len(prog_rows)) if prog_rows else 0
+        prog_status = (
+            "completed"
+            if prog_rows and all(r.status == "completed" for r in prog_rows)
+            else "in_progress"
+            if prog_rows
+            else "not_started"
+        )
+        out.append({
+            "id": p.id,
+            "user_id": p.user_id,
+            "person_type": p.person_type,
+            "full_name": p.full_name,
+            "email": p.email,
+            "phone": p.phone,
+            "department": p.department,
+            "designation": p.designation,
+            "status": p.status,
+            "mentor_name": p.mentor_name,
+            "assigned_project": p.assigned_project,
+            "start_date": p.start_date,
+            "end_date": p.end_date,
+            "notes": p.notes,
+            "progress_pct": avg_pct,
+            "progress_status": prog_status,
+            "created_at": p.created_at,
+        })
+    return out
+
+
+@router.get("/profiles/{profile_id}/details")
+def get_profile_details(
+    profile_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_hr_or_super_admin),
+):
+    prof = _require_profile(db, profile_id)
+    onboarding = db.query(HrOnboardingItem).filter(HrOnboardingItem.profile_id == profile_id).order_by(HrOnboardingItem.created_at.desc()).all()
+    attendance = db.query(HrAttendanceRecord).filter(HrAttendanceRecord.profile_id == profile_id).order_by(HrAttendanceRecord.attendance_date.desc()).all()
+    leaves = db.query(HrLeaveRequest).filter(HrLeaveRequest.profile_id == profile_id).order_by(HrLeaveRequest.created_at.desc()).all()
+    evaluations = db.query(HrEvaluation).filter(HrEvaluation.profile_id == profile_id).order_by(HrEvaluation.created_at.desc()).all()
+    progress = db.query(HrInternshipProgress).filter(HrInternshipProgress.profile_id == profile_id).order_by(HrInternshipProgress.created_at.desc()).all()
+    avg_pct = round(sum(r.task_completion_pct for r in progress) / len(progress)) if progress else 0
+    return {
+        "profile": prof,
+        "summary": {
+            "avg_progress_pct": avg_pct,
+            "attendance_count": len(attendance),
+            "leave_count": len(leaves),
+            "evaluation_count": len(evaluations),
+            "onboarding_completed": sum(1 for o in onboarding if o.status == "completed"),
+            "onboarding_total": len(onboarding),
+        },
+        "onboarding": onboarding,
+        "attendance": attendance,
+        "leaves": leaves,
+        "evaluations": evaluations,
+        "progress": progress,
+    }
+
+
+@router.post("/profiles", status_code=status.HTTP_201_CREATED)
+def create_profile(
+    payload: ProfileCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    if payload.person_type not in ("employee", "intern"):
+        raise HTTPException(status_code=400, detail="person_type must be 'employee' or 'intern'.")
+    email = payload.email.lower()
+    if db.query(HrProfile).filter(HrProfile.email == email).first():
+        raise HTTPException(status_code=409, detail="An HR profile with this email already exists.")
+
+    try:
+        existing_user = db.query(User).filter(User.email == email).first()
+        linked_user_id: Optional[int] = existing_user.id if existing_user else None
+
+        if payload.create_user_account:
+            if existing_user:
+                raise HTTPException(status_code=409, detail="A user account with this email already exists.")
+            if not payload.password:
+                raise HTTPException(status_code=400, detail="Password is required to create a login account.")
+            # Always creates standard 'user' account — HR cannot create Super Admin or HR
+            new_user = User(
+                email=email,
+                name=payload.full_name,
+                hashed_password=security.get_password_hash(payload.password),
+                role="user",
+                is_admin=False,
+                status="active",
+                phone=payload.phone,
+                modules=[],
+            )
+            db.add(new_user)
+            db.flush()
+            linked_user_id = new_user.id
+
+        prof = HrProfile(
+            user_id=linked_user_id,
+            person_type=payload.person_type,
+            full_name=payload.full_name,
+            email=email,
+            phone=payload.phone,
+            department=payload.department,
+            designation=payload.designation,
+            status=payload.status,
+            mentor_name=payload.mentor_name,
+            assigned_project=payload.assigned_project,
+            start_date=payload.start_date,
+            end_date=payload.end_date,
+            notes=payload.notes,
+            history=[{"event": "created", "at": datetime.now(timezone.utc).isoformat(), "by": actor.name}],
+            created_by=actor.id,
+        )
+        db.add(prof)
+        db.flush()
+        record_audit_log(db, actor_id=actor.id, action="hr_create_profile", entity_type="hr_profile", entity_id=prof.id)
+        db.commit()
+        db.refresh(prof)
+        return prof
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.patch("/profiles/{profile_id}")
+def update_profile(
+    profile_id: int,
+    payload: ProfileUpdate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    prof = _require_profile(db, profile_id)
+    data = payload.model_dump(exclude_unset=True)
+    for k, v in data.items():
+        setattr(prof, k, v)
+    hist = list(prof.history or [])
+    hist.append({"event": "updated", "fields": list(data.keys()), "at": datetime.now(timezone.utc).isoformat(), "by": actor.name})
+    prof.history = hist
+    record_audit_log(db, actor_id=actor.id, action="hr_update_profile", entity_type="hr_profile", entity_id=prof.id)
+    db.commit()
+    db.refresh(prof)
+    return prof
+
+
+# --- Onboarding ---
+
+@router.get("/onboarding")
+def list_onboarding(
+    profile_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_hr_or_super_admin),
+):
+    names = _profile_map(db)
+    q = db.query(HrOnboardingItem)
+    if profile_id is not None:
+        q = q.filter(HrOnboardingItem.profile_id == profile_id)
+    return [
+        {
+            "id": r.id,
+            "profile_id": r.profile_id,
+            "profile_name": names.get(r.profile_id, f"#{r.profile_id}"),
+            "title": r.title,
+            "task_type": r.task_type,
+            "status": r.status,
+            "document_submitted": r.document_submitted,
+            "due_date": r.due_date,
+            "notes": r.notes,
+        }
+        for r in q.order_by(HrOnboardingItem.created_at.desc()).all()
+    ]
+
+
+@router.post("/onboarding", status_code=status.HTTP_201_CREATED)
+def create_onboarding(
+    payload: OnboardingCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    _require_profile(db, payload.profile_id)
+    item = HrOnboardingItem(**payload.model_dump())
+    db.add(item)
+    db.flush()
+    record_audit_log(db, actor_id=actor.id, action="hr_create_onboarding", entity_type="hr_onboarding", entity_id=item.id)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.patch("/onboarding/{item_id}")
+def update_onboarding(
+    item_id: int,
+    payload: OnboardingUpdate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    item = db.query(HrOnboardingItem).filter(HrOnboardingItem.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Onboarding item not found.")
+    for k, v in payload.model_dump(exclude_unset=True).items():
+        setattr(item, k, v)
+    record_audit_log(db, actor_id=actor.id, action="hr_update_onboarding", entity_type="hr_onboarding", entity_id=item.id)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+# --- Attendance ---
+
+@router.get("/attendance")
+def list_attendance(
+    attendance_date: Optional[str] = None,
+    profile_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_hr_or_super_admin),
+):
+    names = _profile_map(db)
+    q = db.query(HrAttendanceRecord)
+    if attendance_date:
+        q = q.filter(HrAttendanceRecord.attendance_date == attendance_date)
+    if profile_id is not None:
+        q = q.filter(HrAttendanceRecord.profile_id == profile_id)
+    return [
+        {
+            "id": r.id,
+            "profile_id": r.profile_id,
+            "profile_name": names.get(r.profile_id, f"#{r.profile_id}"),
+            "attendance_date": r.attendance_date,
+            "status": r.status,
+            "check_in": r.check_in,
+            "check_out": r.check_out,
+            "notes": r.notes,
+        }
+        for r in q.order_by(HrAttendanceRecord.attendance_date.desc(), HrAttendanceRecord.id.desc()).all()
+    ]
+
+
+@router.post("/attendance", status_code=status.HTTP_201_CREATED)
+def record_attendance(
+    payload: AttendanceCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    _require_profile(db, payload.profile_id)
+    rec = HrAttendanceRecord(**payload.model_dump(), recorded_by=actor.id)
+    db.add(rec)
+    db.flush()
+    record_audit_log(db, actor_id=actor.id, action="hr_record_attendance", entity_type="hr_attendance", entity_id=rec.id)
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+# --- Leave Management ---
+
+@router.get("/leaves")
+def list_leaves(
+    status_filter: Optional[str] = Query(None, alias="status"),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_hr_or_super_admin),
+):
+    names = _profile_map(db)
+    q = db.query(HrLeaveRequest)
+    if status_filter:
+        q = q.filter(HrLeaveRequest.status == status_filter)
+    return [
+        {
+            "id": r.id,
+            "profile_id": r.profile_id,
+            "profile_name": names.get(r.profile_id, f"#{r.profile_id}"),
+            "leave_type": r.leave_type,
+            "start_date": r.start_date,
+            "end_date": r.end_date,
+            "days": r.days,
+            "reason": r.reason,
+            "status": r.status,
+            "reviewed_at": r.reviewed_at,
+        }
+        for r in q.order_by(HrLeaveRequest.created_at.desc()).all()
+    ]
+
+
+@router.post("/leaves", status_code=status.HTTP_201_CREATED)
+def create_leave(
+    payload: LeaveCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    _require_profile(db, payload.profile_id)
+    rec = HrLeaveRequest(**payload.model_dump(), status="pending")
+    db.add(rec)
+    db.flush()
+    record_audit_log(db, actor_id=actor.id, action="hr_create_leave", entity_type="hr_leave", entity_id=rec.id)
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+@router.patch("/leaves/{leave_id}/review")
+def review_leave(
+    leave_id: int,
+    payload: LeaveReview,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    if payload.status not in ("approved", "rejected"):
+        raise HTTPException(status_code=400, detail="Status must be 'approved' or 'rejected'.")
+    rec = db.query(HrLeaveRequest).filter(HrLeaveRequest.id == leave_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Leave request not found.")
+    rec.status = payload.status
+    rec.reviewed_by = actor.id
+    rec.reviewed_at = datetime.now(timezone.utc)
+    record_audit_log(db, actor_id=actor.id, action=f"hr_leave_{payload.status}", entity_type="hr_leave", entity_id=rec.id)
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+# --- Performance & Evaluations ---
+
+@router.get("/evaluations")
+def list_evaluations(
+    evaluation_type: Optional[str] = None,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_hr_or_super_admin),
+):
+    names = _profile_map(db)
+    q = db.query(HrEvaluation)
+    if evaluation_type:
+        q = q.filter(HrEvaluation.evaluation_type == evaluation_type)
+    return [
+        {
+            "id": r.id,
+            "profile_id": r.profile_id,
+            "profile_name": names.get(r.profile_id, f"#{r.profile_id}"),
+            "evaluation_type": r.evaluation_type,
+            "period": r.period,
+            "rating": r.rating,
+            "feedback": r.feedback,
+            "status": r.status,
+        }
+        for r in q.order_by(HrEvaluation.created_at.desc()).all()
+    ]
+
+
+@router.post("/evaluations", status_code=status.HTTP_201_CREATED)
+def create_evaluation(
+    payload: EvaluationCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    _require_profile(db, payload.profile_id)
+    if payload.rating < 1 or payload.rating > 5:
+        raise HTTPException(status_code=400, detail="Rating must be between 1 and 5.")
+    rec = HrEvaluation(**payload.model_dump(), evaluator_id=actor.id)
+    db.add(rec)
+    db.flush()
+    record_audit_log(db, actor_id=actor.id, action="hr_create_evaluation", entity_type="hr_evaluation", entity_id=rec.id)
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+@router.patch("/evaluations/{eval_id}")
+def update_evaluation(
+    eval_id: int,
+    payload: EvaluationUpdate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    rec = db.query(HrEvaluation).filter(HrEvaluation.id == eval_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Evaluation not found.")
+    data = payload.model_dump(exclude_unset=True)
+    if "rating" in data and (data["rating"] < 1 or data["rating"] > 5):
+        raise HTTPException(status_code=400, detail="Rating must be between 1 and 5.")
+    for k, v in data.items():
+        setattr(rec, k, v)
+    record_audit_log(db, actor_id=actor.id, action="hr_update_evaluation", entity_type="hr_evaluation", entity_id=rec.id)
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+# --- Internship Progress ---
+
+@router.get("/internship-progress")
+def list_internship_progress(
+    profile_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_hr_or_super_admin),
+):
+    names = _profile_map(db)
+    q = db.query(HrInternshipProgress)
+    if profile_id is not None:
+        q = q.filter(HrInternshipProgress.profile_id == profile_id)
+    return [
+        {
+            "id": r.id,
+            "profile_id": r.profile_id,
+            "profile_name": names.get(r.profile_id, f"#{r.profile_id}"),
+            "milestone_title": r.milestone_title,
+            "task_completion_pct": r.task_completion_pct,
+            "mentor_feedback": r.mentor_feedback,
+            "status": r.status,
+            "review_date": r.review_date,
+        }
+        for r in q.order_by(HrInternshipProgress.created_at.desc()).all()
+    ]
+
+
+@router.post("/internship-progress", status_code=status.HTTP_201_CREATED)
+def create_internship_progress(
+    payload: ProgressCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    _require_profile(db, payload.profile_id)
+    pct = max(0, min(100, payload.task_completion_pct))
+    rec = HrInternshipProgress(
+        profile_id=payload.profile_id,
+        milestone_title=payload.milestone_title,
+        task_completion_pct=pct,
+        mentor_feedback=payload.mentor_feedback,
+        status=payload.status,
+        review_date=payload.review_date,
+    )
+    db.add(rec)
+    db.flush()
+    record_audit_log(db, actor_id=actor.id, action="hr_create_progress", entity_type="hr_progress", entity_id=rec.id)
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+@router.patch("/internship-progress/{prog_id}")
+def update_internship_progress(
+    prog_id: int,
+    payload: ProgressUpdate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    rec = db.query(HrInternshipProgress).filter(HrInternshipProgress.id == prog_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Progress record not found.")
+    data = payload.model_dump(exclude_unset=True)
+    if "task_completion_pct" in data and data["task_completion_pct"] is not None:
+        data["task_completion_pct"] = max(0, min(100, data["task_completion_pct"]))
+    for k, v in data.items():
+        setattr(rec, k, v)
+    record_audit_log(db, actor_id=actor.id, action="hr_update_progress", entity_type="hr_progress", entity_id=rec.id)
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+# --- HR Reports (real DB aggregates) ---
+
+@router.get("/reports/{report_type}")
+def hr_reports(
+    report_type: str,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_hr_or_super_admin),
+):
+    if report_type == "employees":
+        rows = db.query(HrProfile).filter(HrProfile.person_type == "employee").all()
+        return {"report": "employees", "total": len(rows), "active": sum(1 for r in rows if r.status == "active"), "items": rows}
+    if report_type == "interns":
+        rows = db.query(HrProfile).filter(HrProfile.person_type == "intern").all()
+        return {"report": "interns", "total": len(rows), "active": sum(1 for r in rows if r.status == "active"), "items": rows}
+    if report_type == "attendance":
+        rows = db.query(HrAttendanceRecord).all()
+        return {
+            "report": "attendance",
+            "total": len(rows),
+            "present": sum(1 for r in rows if r.status == "present"),
+            "late": sum(1 for r in rows if r.status == "late"),
+            "absent": sum(1 for r in rows if r.status == "absent"),
+        }
+    if report_type == "leaves":
+        rows = db.query(HrLeaveRequest).all()
+        return {
+            "report": "leaves",
+            "total": len(rows),
+            "pending": sum(1 for r in rows if r.status == "pending"),
+            "approved": sum(1 for r in rows if r.status == "approved"),
+            "rejected": sum(1 for r in rows if r.status == "rejected"),
+        }
+    if report_type == "recruitment":
+        rows = db.query(HrCandidate).all()
+        by_stage: dict[str, int] = {}
+        for r in rows:
+            by_stage[r.stage] = by_stage.get(r.stage, 0) + 1
+        return {"report": "recruitment", "total": len(rows), "by_stage": by_stage}
+    if report_type == "performance":
+        rows = db.query(HrEvaluation).all()
+        avg_rating = round(sum(r.rating for r in rows) / len(rows), 2) if rows else 0
+        return {"report": "performance", "total": len(rows), "average_rating": avg_rating}
+    raise HTTPException(status_code=404, detail=f"Unknown report type: {report_type}")

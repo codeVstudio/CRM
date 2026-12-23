@@ -1,0 +1,1 @@
+# Dedicated HR workspace module

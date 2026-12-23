@@ -3,7 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel, EmailStr, field_validator, ConfigDict
 
 VALID_STATUSES = {"registered", "active", "suspended", "deactivated"}
-VALID_ROLES = {"admin", "sales", "pm", "developer", "finance", "client"}
+VALID_ROLES = {"super_admin", "hr", "user"}
 VALID_MODULES = {
     "Overview", "User Management", "Acquisition", "Clients",
     "Projects", "Messages", "Files", "Finance", "Team",
@@ -18,7 +18,41 @@ class UserBase(BaseModel):
 
 class UserCreate(UserBase):
     password: str
-    role: Optional[str] = "client"
+    role: Optional[str] = "user"
+
+
+class AdminUserCreate(UserBase):
+    password: str
+    role: str = "user"
+    status: str = "active"
+    phone: Optional[str] = None
+    company_id: Optional[int] = None
+    capacity_hours_per_week: int = 40
+    hourly_rate: int = 2500
+
+    @field_validator("role")
+    @classmethod
+    def validate_role(cls, v: str) -> str:
+        if v not in VALID_ROLES:
+            raise ValueError(f"Invalid role. Must be one of: {VALID_ROLES}")
+        return v
+
+    @field_validator("status")
+    @classmethod
+    def validate_status(cls, v: str) -> str:
+        if v not in VALID_STATUSES:
+            raise ValueError(f"Invalid status. Must be one of: {VALID_STATUSES}")
+        return v
+
+
+class SelfProfileUpdate(BaseModel):
+    name: Optional[str] = None
+    phone: Optional[str] = None
+
+
+class PasswordChangePayload(BaseModel):
+    current_password: str
+    new_password: str
 
 
 class UserUpdate(BaseModel):
@@ -57,7 +91,7 @@ class UserInDBBase(UserBase):
     id: int
     status: str
     is_admin: bool
-    role: str = "client"
+    role: str = "user"
     modules: List[str]
     company_id: Optional[int] = None
     phone: Optional[str] = None

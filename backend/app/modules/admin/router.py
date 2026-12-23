@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.db.database import get_db
 from app.db.models import User, ApiKey, AuditLog, Company, Deal, Lead, Project, Invoice
-from app.shared.rbac import require_roles, ROLE_MATRIX, VALID_ROLES
+from app.shared.rbac import require_super_admin, assert_can_manage_user, ROLE_MATRIX, VALID_ROLES
 from app.shared.audit import record_audit_log
 
 router = APIRouter()
@@ -24,8 +24,8 @@ class ApiKeyCreate(BaseModel):
 
 
 @router.get("/permissions")
-def get_permissions_matrix(_: User = Depends(require_roles(["admin"]))):
-    return {"roles": list(VALID_ROLES), "matrix": ROLE_MATRIX}
+def get_permissions_matrix(_: User = Depends(require_super_admin)):
+    return {"roles": sorted(VALID_ROLES), "matrix": ROLE_MATRIX}
 
 
 @router.patch("/users/{user_id}/role")
@@ -33,18 +33,24 @@ def update_user_role(
     user_id: int,
     payload: RoleUpdatePayload,
     db: Session = Depends(get_db),
-    admin: User = Depends(require_roles(["admin"])),
+    admin: User = Depends(require_super_admin),
 ):
     if payload.role not in VALID_ROLES:
-        raise HTTPException(status_code=400, detail=f"Invalid role: {payload.role}")
+        raise HTTPException(status_code=400, detail=f"Invalid role: {payload.role}. Must be one of {sorted(VALID_ROLES)}.")
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    assert_can_manage_user(
+        admin,
+        user,
+        new_role=payload.role,
+        new_is_admin=payload.is_admin,
+    )
     user.role = payload.role
     if payload.is_admin is not None:
         user.is_admin = payload.is_admin
     else:
-        user.is_admin = payload.role == "admin"
+        user.is_admin = payload.role == "super_admin"
     if payload.capacity_hours_per_week is not None:
         user.capacity_hours_per_week = payload.capacity_hours_per_week
     if payload.hourly_rate is not None:
@@ -65,7 +71,7 @@ def update_user_role(
 def list_audit_logs(
     limit: int = 100,
     db: Session = Depends(get_db),
-    _: User = Depends(require_roles(["admin"])),
+    _: User = Depends(require_super_admin),
 ):
     logs = db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(limit).all()
     return [
@@ -86,7 +92,7 @@ def list_audit_logs(
 @router.get("/api-keys")
 def list_api_keys(
     db: Session = Depends(get_db),
-    _: User = Depends(require_roles(["admin"])),
+    _: User = Depends(require_super_admin),
 ):
     keys = db.query(ApiKey).order_by(ApiKey.created_at.desc()).all()
     return [
@@ -105,7 +111,7 @@ def list_api_keys(
 def create_api_key(
     payload: ApiKeyCreate,
     db: Session = Depends(get_db),
-    admin: User = Depends(require_roles(["admin"])),
+    admin: User = Depends(require_super_admin),
 ):
     raw_key = f"cv_{secrets.token_urlsafe(24)}"
     key_hash = hashlib.sha256(raw_key.encode()).hexdigest()
@@ -126,7 +132,7 @@ def create_api_key(
 def revoke_api_key(
     key_id: int,
     db: Session = Depends(get_db),
-    admin: User = Depends(require_roles(["admin"])),
+    admin: User = Depends(require_super_admin),
 ):
     item = db.query(ApiKey).filter(ApiKey.id == key_id).first()
     if not item:
@@ -140,7 +146,7 @@ def revoke_api_key(
 @router.get("/export")
 def export_workspace_data(
     db: Session = Depends(get_db),
-    admin: User = Depends(require_roles(["admin"])),
+    admin: User = Depends(require_super_admin),
 ):
     record_audit_log(db, actor_id=admin.id, action="export", entity_type="workspace")
     db.commit()
@@ -161,7 +167,7 @@ def export_workspace_data(
 @router.post("/backup")
 def trigger_backup(
     db: Session = Depends(get_db),
-    admin: User = Depends(require_roles(["admin"])),
+    admin: User = Depends(require_super_admin),
 ):
     record_audit_log(db, actor_id=admin.id, action="backup", entity_type="workspace")
     db.commit()

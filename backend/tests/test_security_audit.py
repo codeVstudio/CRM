@@ -67,7 +67,7 @@ def test_client_isolation_portal_thread_search_and_finance(client, db):
         name="Alpha User",
         hashed_password=security.get_password_hash("alpha123456"),
         status="active",
-        role="client",
+        role="user",
         company_id=comp_a.id,
     )
     client_no_comp = User(
@@ -75,7 +75,7 @@ def test_client_isolation_portal_thread_search_and_finance(client, db):
         name="Orphan Client",
         hashed_password=security.get_password_hash("orphan123456"),
         status="active",
-        role="client",
+        role="user",
         company_id=None,
     )
     dev_user = User(
@@ -83,7 +83,7 @@ def test_client_isolation_portal_thread_search_and_finance(client, db):
         name="Dev User",
         hashed_password=security.get_password_hash("dev12345678"),
         status="active",
-        role="developer",
+        role="hr",
     )
     db.add_all([proj_b, inv_b, client_a, client_no_comp, dev_user])
     db.commit()

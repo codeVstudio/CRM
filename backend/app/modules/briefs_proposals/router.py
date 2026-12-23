@@ -41,7 +41,9 @@ class ProposalAcceptPayload(BaseModel):
 @router.get("/briefs-v2")
 def list_briefs_v2(db: Session = Depends(get_db), current_user: User = Depends(deps.get_current_active_user)):
     role = resolve_user_role(current_user)
-    if role == "client":
+    if role == "hr":
+        raise HTTPException(status_code=403, detail="HR cannot access project briefs.")
+    if role == "user":
         if not current_user.company_id:
             return []
         return db.query(ProjectBrief).filter(ProjectBrief.company_id == current_user.company_id).order_by(ProjectBrief.created_at.desc()).all()
@@ -112,7 +114,9 @@ def submit_public_brief(token: str, payload: BriefV2Create, db: Session = Depend
 @router.get("/proposals-v2")
 def list_proposals_v2(db: Session = Depends(get_db), current_user: User = Depends(deps.get_current_active_user)):
     role = resolve_user_role(current_user)
-    if role == "client":
+    if role == "hr":
+        raise HTTPException(status_code=403, detail="HR cannot access proposals.")
+    if role == "user":
         if not current_user.company_id:
             return []
         return db.query(Proposal).filter(Proposal.company_id == current_user.company_id).order_by(Proposal.created_at.desc()).all()
@@ -211,7 +215,7 @@ def accept_proposal_and_create_project(
     if not prop:
         raise HTTPException(status_code=404, detail="Proposal not found")
     role = resolve_user_role(user)
-    if role == "client" and user.company_id != prop.company_id:
+    if role == "user" and user.company_id != prop.company_id:
         raise HTTPException(status_code=403, detail="Access restricted to your own company.")
     if prop.status == "accepted" or prop.project_id:
         raise HTTPException(status_code=409, detail="Proposal has already been accepted.")

@@ -36,9 +36,8 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
             status_code=400,
             detail="The user with this email already exists in the system.",
         )
-    assigned_role = "client" if settings.is_production else (user_in.role or "client")
-    if assigned_role == "admin":
-        assigned_role = "client"
+    # Open registration can only create standard 'user' accounts
+    assigned_role = "user"
     user = User(
         email=user_in.email.lower(),
         name=user_in.name,

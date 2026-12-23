@@ -70,8 +70,8 @@ def list_leads(
     db: Session = Depends(get_db),
     current_user: User = Depends(deps.get_current_active_user),
 ):
-    if resolve_user_role(current_user) == "client":
-        raise HTTPException(status_code=403, detail="Clients cannot access internal leads.")
+    if resolve_user_role(current_user) != "super_admin":
+        raise HTTPException(status_code=403, detail="Only Super Admin can access leads.")
     q = db.query(Lead)
     if stage:
         q = q.filter(Lead.acquisition_stage == stage)

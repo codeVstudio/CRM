@@ -1,4 +1,11 @@
-export type UserRole = 'admin' | 'sales' | 'pm' | 'developer' | 'finance' | 'client';
+import type { UserRole } from '@/types/crm';
+
+export type { UserRole };
+
+export const PROTECTED_SUPER_ADMIN_EMAILS = new Set([
+  'mohamedaffan.ms@codevstudio.in',
+  'mirzakareembaig.f@codevstudio.in',
+]);
 
 export interface PermissionMatrix {
   modules: string[];
@@ -7,95 +14,99 @@ export interface PermissionMatrix {
 }
 
 export const ROLE_PERMISSIONS: Record<UserRole, PermissionMatrix> = {
-  admin: {
+  super_admin: {
     modules: ['*'],
     canWrite: ['*'],
     hiddenFields: {},
   },
-  sales: {
+  hr: {
     modules: [
-      'home', 'leads', 'companies', 'contacts', 'deals', 'activities',
-      'tasks', 'client-thread', 'briefs', 'proposals', 'contracts',
-      'messages', 'files', 'calendar', 'emails', 'notifications',
-      'analytics', 'search', 'ai-assist',
+      'home', 'tasks', 'activities', 'calendar',
+      'messages', 'files', 'notifications', 'search',
+      'hr-dashboard', 'hr-recruitment', 'hr-employees', 'hr-interns',
+      'hr-onboarding', 'hr-attendance', 'hr-leave', 'hr-performance',
+      'hr-progress', 'hr-reports',
     ],
-    canWrite: ['leads', 'companies', 'contacts', 'deals', 'activities', 'tasks', 'briefs', 'proposals', 'messages', 'emails'],
-    hiddenFields: { finance: ['cost', 'margin'] },
+    canWrite: [
+      'tasks', 'activities', 'messages', 'files', 'hr_users',
+      'hr-dashboard', 'hr-recruitment', 'hr-employees', 'hr-interns',
+      'hr-onboarding', 'hr-attendance', 'hr-leave', 'hr-performance',
+      'hr-progress', 'hr-reports',
+    ],
+    hiddenFields: {
+      deals: ['value'],
+      finance: ['*'],
+      projects: ['internal_cost', 'margin'],
+    },
   },
-  pm: {
+  user: {
     modules: [
-      'home', 'companies', 'contacts', 'activities', 'tasks', 'client-thread',
-      'briefs', 'proposals', 'projects', 'contracts', 'retention',
-      'messages', 'files', 'calendar', 'notifications', 'analytics', 'team',
-      'search', 'ai-assist',
+      'home', 'projects', 'tasks', 'activities', 'calendar',
+      'messages', 'files', 'notifications', 'search',
     ],
-    canWrite: ['projects', 'tasks', 'activities', 'briefs', 'messages', 'files', 'retention'],
-    hiddenFields: { finance: ['tax_id', 'bank_account'] },
-  },
-  developer: {
-    modules: [
-      'home', 'projects', 'tasks', 'activities', 'messages', 'files',
-      'calendar', 'notifications', 'team', 'search',
-    ],
-    canWrite: ['tasks', 'projects', 'activities', 'messages', 'files'],
-    hiddenFields: { deals: ['value'], finance: ['*'] },
-  },
-  finance: {
-    modules: [
-      'home', 'companies', 'proposals', 'contracts', 'finance',
-      'retention', 'projects', 'client-thread', 'messages', 'files',
-      'notifications', 'analytics', 'search',
-    ],
-    canWrite: ['finance', 'contracts', 'retention', 'proposals'],
-    hiddenFields: {},
-  },
-  client: {
-    modules: [
-      'client-portal', 'projects', 'files', 'messages', 'finance',
-      'briefs', 'proposals', 'notifications',
-    ],
-    canWrite: ['briefs', 'proposals', 'messages', 'projects'],
-    hiddenFields: { projects: ['internal_cost', 'margin'], finance: ['expenses'] },
+    canWrite: ['tasks', 'activities', 'messages', 'files'],
+    hiddenFields: {
+      deals: ['value'],
+      finance: ['*'],
+      projects: ['internal_cost', 'margin'],
+      team: ['hourly_rate'],
+    },
   },
 };
 
-export function resolveRole(user: { is_admin?: boolean; role?: string } | null): UserRole {
-  if (!user) return 'client';
-  if (user.is_admin) return 'admin';
-  const r = (user.role || 'client').toLowerCase() as UserRole;
-  return r in ROLE_PERMISSIONS ? r : 'client';
+export function isProtectedSuperAdmin(user: { email?: string } | null): boolean {
+  if (!user?.email) return false;
+  return PROTECTED_SUPER_ADMIN_EMAILS.has(user.email.trim().toLowerCase());
+}
+
+export function resolveRole(user: { email?: string; is_admin?: boolean; role?: string } | null): UserRole {
+  if (!user) return 'user';
+  if (isProtectedSuperAdmin(user) || user.is_admin) return 'super_admin';
+  const r = (user.role || 'user').toLowerCase();
+  if (r === 'super_admin' || r === 'admin') return 'super_admin';
+  if (r === 'hr') return 'hr';
+  return 'user';
+}
+
+export function isSuperAdmin(user: { email?: string; is_admin?: boolean; role?: string } | null): boolean {
+  return resolveRole(user) === 'super_admin';
+}
+
+export function isHrOrSuperAdmin(user: { email?: string; is_admin?: boolean; role?: string } | null): boolean {
+  const role = resolveRole(user);
+  return role === 'super_admin' || role === 'hr';
 }
 
 export function canAccessModule(
-  user: { is_admin?: boolean; role?: string; modules?: string[] } | null,
+  user: { email?: string; is_admin?: boolean; role?: string; modules?: string[] } | null,
   moduleId: string
 ): boolean {
   if (!user) return false;
   const role = resolveRole(user);
-  if (role === 'admin') return true;
+  if (role === 'super_admin') return true;
   const matrix = ROLE_PERMISSIONS[role];
   return matrix.modules.includes('*') || matrix.modules.includes(moduleId);
 }
 
 export function canWriteModule(
-  user: { is_admin?: boolean; role?: string } | null,
+  user: { email?: string; is_admin?: boolean; role?: string } | null,
   moduleId: string
 ): boolean {
   if (!user) return false;
   const role = resolveRole(user);
-  if (role === 'admin') return true;
+  if (role === 'super_admin') return true;
   const matrix = ROLE_PERMISSIONS[role];
   return matrix.canWrite.includes('*') || matrix.canWrite.includes(moduleId);
 }
 
 export function isFieldVisible(
-  user: { is_admin?: boolean; role?: string } | null,
+  user: { email?: string; is_admin?: boolean; role?: string } | null,
   entity: string,
   field: string
 ): boolean {
   if (!user) return false;
   const role = resolveRole(user);
-  if (role === 'admin') return true;
+  if (role === 'super_admin') return true;
   const hidden = ROLE_PERMISSIONS[role].hiddenFields[entity] || [];
   return !hidden.includes('*') && !hidden.includes(field);
 }

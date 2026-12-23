@@ -10,7 +10,7 @@ export function Card({ children, className, hoverable = false, ...props }: CardP
   return (
     <div
       className={cn(
-        'bg-white border border-slate-200/80 rounded-2xl shadow-xs transition-all duration-200',
+        'cv-glass-strong border border-cv-border rounded-2xl shadow-xs transition-all duration-200',
         hoverable && 'hover:border-slate-300 hover:shadow-sm',
         className
       )}
@@ -37,10 +37,10 @@ export function CardHeader({
   return (
     <div className={cn('p-6 pb-4 flex items-start justify-between gap-4 border-b border-slate-100', className)}>
       <div className="flex items-center gap-3">
-        {icon && <div className="text-slate-500 shrink-0">{icon}</div>}
+        {icon && <div className="text-cv-text-muted shrink-0">{icon}</div>}
         <div>
-          {title && <h3 className="text-base font-semibold text-slate-900 tracking-tight">{title}</h3>}
-          {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+          {title && <h3 className="text-base font-semibold text-cv-text-primary tracking-tight">{title}</h3>}
+          {subtitle && <p className="text-xs text-cv-text-muted mt-0.5">{subtitle}</p>}
         </div>
       </div>
       {action && <div className="shrink-0">{action}</div>}

@@ -3,16 +3,18 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
 import { useAuthStore } from '@/store/auth';
 import { api } from '@/lib/api';
-import { canAccessModule } from '@/lib/permissions';
+import { canAccessModule, isSuperAdmin, isHrOrSuperAdmin } from '@/lib/permissions';
 import type { User } from '@/types/crm';
 import { AppShell } from './AppShell';
 import { LoadingScreen } from '@/components/feedback';
 
 export function ProtectedRoute({
   adminOnly = false,
+  hrAllowed = false,
   moduleId,
 }: {
   adminOnly?: boolean;
+  hrAllowed?: boolean;
   moduleId?: string;
 }) {
   const { token, user, logout, setAuth } = useAuthStore();
@@ -46,12 +48,16 @@ export function ProtectedRoute({
     return <LoadingScreen message="Loading codeVstudio workspace..." />;
   }
 
-  if (adminOnly && !user.is_admin) {
+  if (adminOnly && !isSuperAdmin(user)) {
+    return <Navigate to="/" replace />;
+  }
+
+  if (hrAllowed && !isHrOrSuperAdmin(user)) {
     return <Navigate to="/" replace />;
   }
 
   if (moduleId && !canAccessModule(user, moduleId)) {
-    return <Navigate to={user.role === 'client' ? '/portal' : '/'} replace />;
+    return <Navigate to="/" replace />;
   }
 
   if (user.status === 'suspended') {

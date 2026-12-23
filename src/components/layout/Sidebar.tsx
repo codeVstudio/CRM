@@ -11,6 +11,7 @@ import { Avatar } from '@/components/ui/Avatar';
 
 const GROUP_ORDER: NavGroupKey[] = [
   'WORKSPACE',
+  'HR WORKSPACE',
   'CRM & PIPELINE',
   'DELIVERY & FINANCE',
   'AUTOMATION',
@@ -287,12 +288,24 @@ export function Sidebar({
                 type="button"
                 onClick={() => {
                   setUserMenuOpen(false);
-                  go('/settings');
+                  go('/profile');
                 }}
                 className="w-full text-left px-2.5 py-1.5 text-xs rounded-lg text-cv-text-primary hover:bg-cv-surface-hover cursor-pointer"
               >
-                Workspace Settings
+                My Profile
               </button>
+              {role === 'super_admin' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    go('/settings');
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 text-xs rounded-lg text-cv-text-primary hover:bg-cv-surface-hover cursor-pointer"
+                >
+                  Workspace Settings
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

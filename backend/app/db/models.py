@@ -34,7 +34,7 @@ class User(Base):
     hashed_password = Column(String, nullable=False)
     status = Column(String, default="registered", nullable=False) # registered, active, suspended, deactivated
     is_admin = Column(Boolean, default=False, nullable=False)
-    role = Column(String, default="client", nullable=False) # admin, sales, pm, developer, finance, client
+    role = Column(String, default="user", nullable=False) # super_admin, hr, user
     modules = Column(JSON, default=list, nullable=False) # list of module names allowed
     phone = Column(String, nullable=True)
     avatar_url = Column(String, nullable=True)
@@ -742,3 +742,121 @@ class SavedReport(Base):
     config = Column(JSON, default=dict, nullable=False)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+# ==============================================================================
+# HR WORKSPACE MODELS
+# ==============================================================================
+
+class HrCandidate(Base):
+    __tablename__ = "hr_candidates"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    email = Column(String, nullable=False, index=True)
+    phone = Column(String, nullable=True)
+    position = Column(String, nullable=False)
+    stage = Column(String, default="applied", nullable=False)  # applied, screening, interview, offered, hired, rejected
+    interview_at = Column(DateTime(timezone=True), nullable=True)
+    feedback = Column(String, nullable=True)
+    notes = Column(String, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class HrProfile(Base):
+    __tablename__ = "hr_profiles"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    person_type = Column(String, nullable=False, default="employee")  # employee, intern
+    full_name = Column(String, nullable=False)
+    email = Column(String, nullable=False, index=True)
+    phone = Column(String, nullable=True)
+    department = Column(String, nullable=True)
+    designation = Column(String, nullable=True)
+    status = Column(String, default="active", nullable=False)  # active, onboarding, completed, inactive
+    mentor_name = Column(String, nullable=True)
+    assigned_project = Column(String, nullable=True)
+    start_date = Column(String, nullable=True)
+    end_date = Column(String, nullable=True)
+    history = Column(JSON, default=list, nullable=True)
+    notes = Column(String, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class HrOnboardingItem(Base):
+    __tablename__ = "hr_onboarding_items"
+
+    id = Column(Integer, primary_key=True, index=True)
+    profile_id = Column(Integer, ForeignKey("hr_profiles.id"), nullable=False, index=True)
+    title = Column(String, nullable=False)
+    task_type = Column(String, default="task", nullable=False)  # task, document, orientation
+    status = Column(String, default="pending", nullable=False)  # pending, in_progress, completed
+    document_submitted = Column(Boolean, default=False, nullable=False)
+    due_date = Column(String, nullable=True)
+    notes = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class HrAttendanceRecord(Base):
+    __tablename__ = "hr_attendance"
+
+    id = Column(Integer, primary_key=True, index=True)
+    profile_id = Column(Integer, ForeignKey("hr_profiles.id"), nullable=False, index=True)
+    attendance_date = Column(String, nullable=False, index=True)  # YYYY-MM-DD
+    status = Column(String, default="present", nullable=False)  # present, absent, late, half_day, leave
+    check_in = Column(String, nullable=True)
+    check_out = Column(String, nullable=True)
+    notes = Column(String, nullable=True)
+    recorded_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class HrLeaveRequest(Base):
+    __tablename__ = "hr_leave_requests"
+
+    id = Column(Integer, primary_key=True, index=True)
+    profile_id = Column(Integer, ForeignKey("hr_profiles.id"), nullable=False, index=True)
+    leave_type = Column(String, default="casual", nullable=False)  # casual, sick, paid, unpaid
+    start_date = Column(String, nullable=False)
+    end_date = Column(String, nullable=False)
+    days = Column(Integer, default=1, nullable=False)
+    reason = Column(String, nullable=True)
+    status = Column(String, default="pending", nullable=False)  # pending, approved, rejected
+    reviewed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class HrEvaluation(Base):
+    __tablename__ = "hr_evaluations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    profile_id = Column(Integer, ForeignKey("hr_profiles.id"), nullable=False, index=True)
+    evaluation_type = Column(String, default="employee", nullable=False)  # employee, intern
+    period = Column(String, nullable=False)
+    rating = Column(Integer, default=3, nullable=False)  # 1-5
+    feedback = Column(String, nullable=True)
+    status = Column(String, default="draft", nullable=False)  # draft, completed
+    evaluator_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class HrInternshipProgress(Base):
+    __tablename__ = "hr_internship_progress"
+
+    id = Column(Integer, primary_key=True, index=True)
+    profile_id = Column(Integer, ForeignKey("hr_profiles.id"), nullable=False, index=True)
+    milestone_title = Column(String, nullable=False)
+    task_completion_pct = Column(Integer, default=0, nullable=False)
+    mentor_feedback = Column(String, nullable=True)
+    status = Column(String, default="in_progress", nullable=False)  # pending, in_progress, completed
+    review_date = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())

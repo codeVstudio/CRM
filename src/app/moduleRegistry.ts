@@ -25,10 +25,20 @@ import {
   ShieldCheck,
   Settings,
   Sparkles,
+  UserPlus,
+  UserCheck,
+  GraduationCap,
+  ClipboardCheck,
+  Clock,
+  CalendarOff,
+  Award,
+  TrendingUp,
+  FileBarChart2,
+  LayoutDashboard,
   type LucideIcon,
 } from 'lucide-react';
 
-export type NavGroupKey = 'WORKSPACE' | 'CRM & PIPELINE' | 'DELIVERY & FINANCE' | 'AUTOMATION' | 'ADMIN';
+export type NavGroupKey = 'WORKSPACE' | 'HR WORKSPACE' | 'CRM & PIPELINE' | 'DELIVERY & FINANCE' | 'AUTOMATION' | 'ADMIN';
 
 export interface ModuleRegistryItem {
   id: string;
@@ -68,6 +78,17 @@ export const MODULE_REGISTRY: ModuleRegistryItem[] = [
   { id: 'emails', label: 'Email Sequences', path: '/emails', group: 'AUTOMATION', icon: Mail, showInNav: true, keywords: 'templates campaigns' },
   { id: 'analytics', label: 'Analytics', path: '/analytics', group: 'AUTOMATION', icon: BarChart3, showInNav: true, keywords: 'reports forecast velocity' },
   { id: 'ai-assist', label: 'AI Studio', path: '/ai-assist', group: 'AUTOMATION', icon: Sparkles, showInNav: true, keywords: 'assistant drafts summary' },
+
+  { id: 'hr-dashboard', label: 'HR Dashboard', path: '/hr', group: 'HR WORKSPACE', icon: LayoutDashboard, showInNav: true, keywords: 'hr overview employees interns attendance leave' },
+  { id: 'hr-recruitment', label: 'Recruitment', path: '/hr/recruitment', group: 'HR WORKSPACE', icon: UserPlus, showInNav: true, keywords: 'candidates hiring interviews' },
+  { id: 'hr-employees', label: 'Employees', path: '/hr/employees', group: 'HR WORKSPACE', icon: UserCheck, showInNav: true, keywords: 'directory profiles staff' },
+  { id: 'hr-interns', label: 'Interns', path: '/hr/interns', group: 'HR WORKSPACE', icon: GraduationCap, showInNav: true, keywords: 'internship mentor cohort' },
+  { id: 'hr-onboarding', label: 'Onboarding', path: '/hr/onboarding', group: 'HR WORKSPACE', icon: ClipboardCheck, showInNav: true, keywords: 'documents orientation checklist' },
+  { id: 'hr-attendance', label: 'Attendance', path: '/hr/attendance', group: 'HR WORKSPACE', icon: Clock, showInNav: true, keywords: 'present absent late checkin' },
+  { id: 'hr-leave', label: 'Leave', path: '/hr/leave', group: 'HR WORKSPACE', icon: CalendarOff, showInNav: true, keywords: 'pto requests approvals' },
+  { id: 'hr-performance', label: 'Performance', path: '/hr/performance', group: 'HR WORKSPACE', icon: Award, showInNav: true, keywords: 'evaluations ratings reviews' },
+  { id: 'hr-progress', label: 'Intern Progress', path: '/hr/internship-progress', group: 'HR WORKSPACE', icon: TrendingUp, showInNav: true, keywords: 'milestones mentor feedback' },
+  { id: 'hr-reports', label: 'HR Reports', path: '/hr/reports', group: 'HR WORKSPACE', icon: FileBarChart2, showInNav: true, keywords: 'hr analytics reports' },
 
   { id: 'team', label: 'Team & Capacity', path: '/team', group: 'ADMIN', icon: Users, showInNav: true, keywords: 'members utilization timesheets' },
   { id: 'admin', label: 'Admin & Security', path: '/users', group: 'ADMIN', icon: ShieldCheck, showInNav: true, keywords: 'rbac roles audit logs api keys' },

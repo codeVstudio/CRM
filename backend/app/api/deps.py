@@ -134,7 +134,7 @@ def get_active_client_with_settings(
 def get_current_admin(
     current_user: User = Depends(get_current_active_user),
 ) -> User:
-    if not current_user.is_admin:
+    if not current_user.is_admin and getattr(current_user, "role", None) not in ("super_admin", "admin"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="The user doesn't have enough privileges"
         )

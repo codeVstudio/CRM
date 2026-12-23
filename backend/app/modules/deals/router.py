@@ -86,8 +86,8 @@ def list_deals(
     db: Session = Depends(get_db),
     current_user: User = Depends(deps.get_current_active_user),
 ):
-    if resolve_user_role(current_user) == "client":
-        raise HTTPException(status_code=403, detail="Clients cannot access internal sales pipeline.")
+    if resolve_user_role(current_user) != "super_admin":
+        raise HTTPException(status_code=403, detail="Only Super Admin can access sales pipeline.")
     q = db.query(Deal)
     if stage:
         q = q.filter(Deal.stage == stage)
@@ -161,7 +161,7 @@ def deal_forecast(
     db: Session = Depends(get_db),
     current_user: User = Depends(deps.get_current_active_user),
 ):
-    if resolve_user_role(current_user) in ("client", "developer"):
+    if resolve_user_role(current_user) != "super_admin":
         raise HTTPException(status_code=403, detail="Not permitted to access revenue forecast.")
     deals = db.query(Deal).all()
     by_stage: dict[str, dict] = {}

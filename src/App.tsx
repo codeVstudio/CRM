@@ -29,6 +29,9 @@ const NotificationsPage = lazy(() => import('@/features/notifications').then((m)
 const AnalyticsV2Page = lazy(() => import('@/features/analytics').then((m) => ({ default: m.AnalyticsV2Page })));
 const TeamCapacityPage = lazy(() => import('@/features/team').then((m) => ({ default: m.TeamCapacityPage })));
 const AdminSecurityPage = lazy(() => import('@/features/admin').then((m) => ({ default: m.AdminSecurityPage })));
+const MyProfilePage = lazy(() => import('@/features/profile').then((m) => ({ default: m.MyProfilePage })));
+const HrDashboardPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrDashboardPage })));
+const HrSectionPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrSectionPage })));
 const SettingsV2Page = lazy(() => import('@/features/settings').then((m) => ({ default: m.SettingsV2Page })));
 const AiAssistPage = lazy(() => import('@/features/ai-assist').then((m) => ({ default: m.AiAssistPage })));
 
@@ -55,6 +58,7 @@ function App() {
           {/* Authenticated Workspace */}
           <Route element={<ProtectedRoute />}>
             <Route path="/" element={<PulseHomePage />} />
+            <Route path="/profile" element={<MyProfilePage />} />
             <Route path="/portal" element={<ClientPortalPage />} />
             <Route path="/company-profile" element={<CompanyProfile />} />
             <Route path="/leads" element={<LeadsPage />} />
@@ -78,8 +82,6 @@ function App() {
             <Route path="/emails" element={<EmailsPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/analytics" element={<AnalyticsV2Page />} />
-            <Route path="/team" element={<TeamCapacityPage />} />
-            <Route path="/settings" element={<SettingsV2Page />} />
             <Route path="/ai-assist" element={<AiAssistPage />} />
 
             {/* Legacy route aliases preserved */}
@@ -87,11 +89,26 @@ function App() {
             <Route path="/acquisition/discovery" element={<LeadsPage />} />
             <Route path="/acquisition/leads" element={<LeadsPage />} />
             <Route path="/acquisition/leads/:id" element={<LeadDetails />} />
-            <Route path="/audit-logs" element={<AdminSecurityPage />} />
+          </Route>
+
+          <Route element={<ProtectedRoute hrAllowed />}>
+            <Route path="/hr" element={<HrDashboardPage />} />
+            <Route path="/hr/recruitment" element={<HrSectionPage section="recruitment" />} />
+            <Route path="/hr/employees" element={<HrSectionPage section="employees" />} />
+            <Route path="/hr/interns" element={<HrSectionPage section="interns" />} />
+            <Route path="/hr/onboarding" element={<HrSectionPage section="onboarding" />} />
+            <Route path="/hr/attendance" element={<HrSectionPage section="attendance" />} />
+            <Route path="/hr/leave" element={<HrSectionPage section="leave" />} />
+            <Route path="/hr/performance" element={<HrSectionPage section="performance" />} />
+            <Route path="/hr/internship-progress" element={<HrSectionPage section="progress" />} />
+            <Route path="/hr/reports" element={<HrSectionPage section="reports" />} />
           </Route>
 
           <Route element={<ProtectedRoute adminOnly />}>
             <Route path="/users" element={<AdminSecurityPage />} />
+            <Route path="/team" element={<TeamCapacityPage />} />
+            <Route path="/settings" element={<SettingsV2Page />} />
+            <Route path="/audit-logs" element={<AdminSecurityPage />} />
           </Route>
         </Routes>
       </Suspense>

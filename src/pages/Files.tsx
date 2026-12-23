@@ -90,8 +90,8 @@ export function Files() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Files & Deliverables</h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <h1 className="text-2xl font-bold text-cv-text-primary tracking-tight">Files & Deliverables</h1>
+          <p className="text-sm text-cv-text-muted mt-1">
             Store, manage, and share contracts, design mockups, and deployment artifacts.
           </p>
         </div>
@@ -116,7 +116,7 @@ export function Files() {
           icon={<FolderOpen size={24} />}
         />
       ) : (
-        <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-xs">
+        <div className="cv-glass-strong border border-cv-border rounded-2xl overflow-hidden shadow-xs">
           {loading ? (
             <div className="p-12 text-center text-sm text-slate-400">Loading files...</div>
           ) : files.length === 0 ? (
@@ -131,7 +131,7 @@ export function Files() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-100 text-slate-400 font-semibold tracking-wider uppercase text-[10px] bg-slate-50/60">
+                  <tr className="border-b border-cv-border text-cv-text-muted font-semibold tracking-wider uppercase text-[10px] bg-cv-surface/60">
                     <th className="py-3 px-5">FILE NAME</th>
                     <th className="py-3 px-4">DATE UPLOADED</th>
                     <th className="py-3 px-5 text-right">ACTIONS</th>
@@ -139,13 +139,13 @@ export function Files() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-600">
                   {files.map((f) => (
-                    <tr key={f.id} className="hover:bg-slate-50/70 transition-colors group">
+                    <tr key={f.id} className="hover:bg-cv-surface-hover transition-colors group">
                       <td className="py-3.5 px-5">
                         <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0">
+                          <div className="w-9 h-9 rounded-xl bg-cv-surface border border-cv-border flex items-center justify-center shrink-0">
                             {getFileIcon(f.filename)}
                           </div>
-                          <span className="font-semibold text-slate-900 group-hover:text-blue-600 transition-colors">
+                          <span className="font-semibold text-cv-text-primary group-hover:text-cv-primary transition-colors">
                             {f.filename}
                           </span>
                         </div>
@@ -164,7 +164,7 @@ export function Files() {
                             href={f.file_url}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-colors"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 bg-cv-surface hover:bg-cv-surface-hover border border-cv-border text-cv-text-primary rounded-lg text-xs font-semibold transition-colors"
                           >
                             <Download size={13} />
                             <span>Download</span>
@@ -212,7 +212,7 @@ export function Files() {
               placeholder="e.g. Architecture-Proposal-v2.pdf"
               value={filename}
               onChange={(e) => setFilename(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              className="w-full px-3.5 py-2.5 bg-cv-surface border border-cv-border rounded-xl text-sm text-cv-text-primary placeholder:text-cv-text-muted outline-none focus:ring-2 focus:ring-cv-primary/20 focus:border-cv-primary"
             />
           </div>
 
@@ -226,7 +226,7 @@ export function Files() {
               placeholder="https://storage.codevstudio.com/assets/..."
               value={fileUrl}
               onChange={(e) => setFileUrl(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              className="w-full px-3.5 py-2.5 bg-cv-surface border border-cv-border rounded-xl text-sm text-cv-text-primary placeholder:text-cv-text-muted outline-none focus:ring-2 focus:ring-cv-primary/20 focus:border-cv-primary"
             />
           </div>
         </form>

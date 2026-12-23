@@ -15,12 +15,12 @@ def client_portal_overview(
     current_user: User = Depends(deps.get_current_active_user),
 ):
     role = resolve_user_role(current_user)
-    if role == "client":
+    if role == "super_admin":
+        cid = company_id or current_user.company_id
+    elif role == "user":
         if company_id is not None and current_user.company_id != company_id:
             raise HTTPException(status_code=403, detail="Access restricted to your own company.")
         cid = current_user.company_id
-    elif current_user.is_admin or role in ("pm", "sales", "finance"):
-        cid = company_id or current_user.company_id
     else:
         raise HTTPException(status_code=403, detail="Not permitted to access client portal overview.")
 

@@ -49,7 +49,7 @@ export function LoginPage() {
       if (tokens.refresh_token) localStorage.setItem('refresh_token', tokens.refresh_token);
       const me = await api.get<User>('/auth/me');
       setAuth(tokens.access_token, me, tokens.refresh_token);
-      navigate(me.role === 'client' && !me.is_admin ? '/portal' : '/');
+      navigate('/');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed');
     } finally {

@@ -3,13 +3,13 @@ from app.db.models import User
 
 
 def test_auth_refresh_and_password_reset(client, db):
-    # Register a user
+    # Register a user (open registration always assigns 'user' role)
     r = client.post(
         "/api/v1/auth/register",
         json={"email": "m2_user@codevstudio.in", "name": "M2 User", "password": "secret123", "role": "sales"},
     )
     assert r.status_code == 200
-    assert r.json()["role"] == "sales"
+    assert r.json()["role"] == "user"
 
     # Login and get refresh token
     login_res = client.post(
@@ -60,7 +60,9 @@ def test_rbac_and_dynamic_settings(client, db):
 
     perms = client.get("/api/v1/admin/permissions", headers=admin_headers)
     assert perms.status_code == 200
-    assert "finance" in perms.json()["roles"]
+    assert "super_admin" in perms.json()["roles"]
+    assert "hr" in perms.json()["roles"]
+    assert "user" in perms.json()["roles"]
 
     stages = client.get("/api/v1/settings-v2/pipeline-stages", headers=admin_headers)
     assert stages.status_code == 200

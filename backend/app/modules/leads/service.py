@@ -42,7 +42,7 @@ def compute_lead_score(db: Session, lead: Lead) -> tuple[int, list[dict]]:
 def pick_round_robin_owner(db: Session) -> Optional[int]:
     reps = (
         db.query(User)
-        .filter(User.role.in_(["sales", "pm", "admin"]), User.status == "active")
+        .filter(User.role.in_(["super_admin", "admin"]), User.status == "active")
         .order_by(User.id.asc())
         .all()
     )

@@ -1,11 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Key, Download, Database, Plus } from 'lucide-react';
+import { Key, Download, Database, Plus, UserPlus } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatRelativeTime } from '@/lib/formatters';
+import { isSuperAdmin, isProtectedSuperAdmin, resolveRole } from '@/lib/permissions';
+import { useAuthStore } from '@/store/auth';
 import type { User, UserRole } from '@/types/crm';
 import { PageHeader } from '@/components/layout';
 import { DataTable, type DataTableColumn } from '@/components/data';
-import { Button, Input, Select, Tabs, Badge, useToastStore } from '@/components/ui';
+import { Button, Input, Select, Tabs, Badge, Modal, useToastStore } from '@/components/ui';
 import { ErrorState } from '@/components/feedback';
 
 interface ApiKeyRow {
@@ -26,6 +28,8 @@ interface AuditLogRow {
 }
 
 export function AdminSecurityPage() {
+  const currentUser = useAuthStore((s) => s.user);
+  const superAdmin = isSuperAdmin(currentUser);
   const pushToast = useToastStore((s) => s.push);
   const [tab, setTab] = useState('users');
   const [users, setUsers] = useState<User[]>([]);
@@ -36,28 +40,48 @@ export function AdminSecurityPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newRole, setNewRole] = useState<UserRole>('user');
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [uRes, lRes, kRes] = await Promise.all([
-        api.get<User[]>('/users'),
-        api.get<AuditLogRow[]>('/admin/audit-logs'),
-        api.get<ApiKeyRow[]>('/admin/api-keys'),
-      ]);
+      const uRes = await api.get<User[]>('/users');
       setUsers(uRes);
-      setLogs(lRes);
-      setKeys(kRes);
+      if (superAdmin) {
+        const [lRes, kRes] = await Promise.all([
+          api.get<AuditLogRow[]>('/admin/audit-logs'),
+          api.get<ApiKeyRow[]>('/admin/api-keys'),
+        ]);
+        setLogs(lRes);
+        setKeys(kRes);
+      } else {
+        setLogs([]);
+        setKeys([]);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Admin access required');
+      setError(err instanceof Error ? err.message : 'Access denied');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [superAdmin]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  const roleOptions = superAdmin
+    ? [
+        { label: 'Super Admin', value: 'super_admin' },
+        { label: 'HR', value: 'hr' },
+        { label: 'User', value: 'user' },
+      ]
+    : [{ label: 'User', value: 'user' }];
 
   const userCols: DataTableColumn<User>[] = [
     {
@@ -73,63 +97,124 @@ export function AdminSecurityPage() {
     {
       key: 'role',
       header: 'RBAC Role',
+      render: (u) => {
+        const role = resolveRole(u);
+        const locked = !superAdmin || isProtectedSuperAdmin(u) || currentUser?.id === u.id;
+        if (locked) {
+          return (
+            <Badge variant={role === 'super_admin' ? 'primary' : role === 'hr' ? 'warning' : 'neutral'}>
+              {role === 'super_admin' ? 'Super Admin' : role === 'hr' ? 'HR' : 'User'}
+            </Badge>
+          );
+        }
+        return (
+          <Select
+            value={role}
+            onChange={async (e) => {
+              const nextRole = e.target.value as UserRole;
+              try {
+                await api.patch(`/admin/users/${u.id}/role`, { role: nextRole });
+                pushToast({ title: `Updated ${u.name} to ${nextRole}`, variant: 'success' });
+                void loadData();
+              } catch (err) {
+                pushToast({
+                  title: err instanceof Error ? err.message : 'Role update failed',
+                  variant: 'error',
+                });
+              }
+            }}
+            options={roleOptions}
+          />
+        );
+      },
+    },
+    {
+      key: 'status',
+      header: 'Status',
       render: (u) => (
-        <Select
-          value={u.role || (u.is_admin ? 'admin' : 'client')}
-          onChange={async (e) => {
-            const role = e.target.value as UserRole;
-            await api.patch(`/admin/users/${u.id}/role`, { role });
-            pushToast({ title: `Updated ${u.name} to ${role}`, variant: 'success' });
-            void loadData();
-          }}
-          options={[
-            { label: 'Admin', value: 'admin' },
-            { label: 'Sales', value: 'sales' },
-            { label: 'PM', value: 'pm' },
-            { label: 'Developer', value: 'developer' },
-            { label: 'Finance', value: 'finance' },
-            { label: 'Client', value: 'client' },
-          ]}
-        />
+        <Badge variant={u.status === 'active' ? 'success' : 'warning'}>{u.status}</Badge>
       ),
     },
-    { key: 'status', header: 'Status', render: (u) => <Badge variant={u.status === 'active' ? 'success' : 'warning'}>{u.status}</Badge> },
   ];
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreating(true);
+    try {
+      await api.post('/users/', {
+        name: newName,
+        email: newEmail,
+        password: newPassword,
+        role: superAdmin ? newRole : 'user',
+        status: 'active',
+      });
+      pushToast({ title: `Created user ${newEmail}`, variant: 'success' });
+      setCreateOpen(false);
+      setNewName('');
+      setNewEmail('');
+      setNewPassword('');
+      setNewRole('user');
+      void loadData();
+    } catch (err) {
+      pushToast({
+        title: err instanceof Error ? err.message : 'Could not create user',
+        variant: 'error',
+      });
+    } finally {
+      setCreating(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Admin, RBAC & Security"
-        subtitle="6-role permissions matrix, immutable audit logs, API keys, data export, and workspace backups."
+        title={superAdmin ? 'Admin, RBAC & Security' : 'HR User Management'}
+        subtitle={
+          superAdmin
+            ? 'Three-level RBAC (Super Admin, HR, User), audit logs, API keys, data export, and workspace backups.'
+            : 'Create and manage intern and employee accounts.'
+        }
         actions={
           <>
             <Button
+              size="sm"
               variant="outline"
-              size="sm"
-              icon={<Download size={14} />}
-              onClick={async () => {
-                const data = await api.get<Record<string, unknown>>('/admin/export');
-                const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = 'codevstudio-export.json';
-                a.click();
-                URL.revokeObjectURL(url);
-              }}
+              icon={<UserPlus size={14} />}
+              onClick={() => setCreateOpen(true)}
             >
-              Export JSON
+              Add User
             </Button>
-            <Button
-              size="sm"
-              icon={<Database size={14} />}
-              onClick={async () => {
-                const res = await api.post<{ message: string }>('/admin/backup');
-                pushToast({ title: res.message, variant: 'success' });
-              }}
-            >
-              Run Backup
-            </Button>
+            {superAdmin && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={<Download size={14} />}
+                  onClick={async () => {
+                    const data = await api.get<Record<string, unknown>>('/admin/export');
+                    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'codevstudio-export.json';
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                >
+                  Export JSON
+                </Button>
+                <Button
+                  size="sm"
+                  icon={<Database size={14} />}
+                  onClick={async () => {
+                    const res = await api.post<{ message: string }>('/admin/backup');
+                    pushToast({ title: res.message, variant: 'success' });
+                  }}
+                >
+                  Run Backup
+                </Button>
+              </>
+            )}
           </>
         }
       />
@@ -137,16 +222,20 @@ export function AdminSecurityPage() {
       <Tabs
         activeTab={tab}
         onChange={setTab}
-        tabs={[
-          { id: 'users', label: 'Users & Roles', badge: users.length },
-          { id: 'audit', label: 'Audit Logs', badge: logs.length },
-          { id: 'keys', label: 'API Keys', badge: keys.length },
-        ]}
+        tabs={
+          superAdmin
+            ? [
+                { id: 'users', label: 'Users & Roles', badge: users.length },
+                { id: 'audit', label: 'Audit Logs', badge: logs.length },
+                { id: 'keys', label: 'API Keys', badge: keys.length },
+              ]
+            : [{ id: 'users', label: 'Users', badge: users.length }]
+        }
       />
 
       {error ? (
         <ErrorState description={error} onRetry={() => void loadData()} />
-      ) : tab === 'users' ? (
+      ) : tab === 'users' || !superAdmin ? (
         <DataTable data={users} columns={userCols} keyField={(u) => u.id} loading={loading} />
       ) : tab === 'audit' ? (
         <DataTable
@@ -197,6 +286,59 @@ export function AdminSecurityPage() {
           />
         </div>
       )}
+
+      <Modal
+        isOpen={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Add User Account"
+        description={
+          superAdmin
+            ? 'Create a Super Admin, HR, or User account.'
+            : 'Create an intern or employee User account.'
+        }
+      >
+        <form onSubmit={handleCreateUser} className="space-y-4">
+          <Input
+            label="Full Name"
+            required
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="Employee or Intern Name"
+          />
+          <Input
+            label="Email"
+            type="email"
+            required
+            value={newEmail}
+            onChange={(e) => setNewEmail(e.target.value)}
+            placeholder="name@codevstudio.in"
+          />
+          <Input
+            label="Password"
+            type="password"
+            required
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="••••••••"
+          />
+          {superAdmin && (
+            <Select
+              label="Role"
+              value={newRole}
+              onChange={(e) => setNewRole(e.target.value as UserRole)}
+              options={roleOptions}
+            />
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={creating}>
+              Create User
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -32,8 +32,9 @@ def seed_all() -> None:
                         email=email,
                         name=name,
                         hashed_password=pwd,
-                        role="admin",
+                        role="super_admin",
                         is_admin=True,
+                        status="active",
                     )
                 )
 
