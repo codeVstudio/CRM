@@ -41,6 +41,9 @@ class User(Base):
     capacity_hours_per_week = Column(Integer, default=40, nullable=False)
     hourly_rate = Column(Integer, default=2500, nullable=False)
     two_factor_enabled = Column(Boolean, default=False, nullable=False)
+    totp_secret_encrypted = Column(String, nullable=True)
+    totp_pending_secret_encrypted = Column(String, nullable=True)
+    totp_verified_at = Column(DateTime(timezone=True), nullable=True)
     reset_token = Column(String, nullable=True)
     reset_token_expires = Column(DateTime(timezone=True), nullable=True)
     

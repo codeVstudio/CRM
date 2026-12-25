@@ -28,6 +28,39 @@ class ResetPasswordRequest(BaseModel):
     new_password: str
 
 
+class TotpVerifyCodeRequest(BaseModel):
+    code: str
+
+
+class TotpLoginVerifyRequest(BaseModel):
+    mfa_token: str
+    code: str
+
+
+class TotpDisableRequest(BaseModel):
+    password: str
+    code: str
+
+
+def _issue_session_tokens(db: Session, user: User) -> dict:
+    access_token = security.create_access_token(subject=user.id)
+    refresh_jwt = security.create_refresh_token(subject=user.id)
+    rt = RefreshToken(
+        user_id=user.id,
+        token=refresh_jwt,
+        expires_at=datetime.now(timezone.utc) + timedelta(days=security.REFRESH_TOKEN_EXPIRE_DAYS),
+    )
+    db.add(rt)
+    db.commit()
+    return {
+        "access_token": access_token,
+        "refresh_token": refresh_jwt,
+        "token_type": "bearer",
+        "requires_2fa": False,
+        "mfa_token": None,
+    }
+
+
 @router.post("/register", response_model=UserResponse)
 def register(user_in: UserCreate, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == user_in.email.lower()).first()
@@ -63,16 +96,44 @@ def login(db: Session = Depends(get_db), form_data: OAuth2PasswordRequestForm = 
     if user.status == "suspended":
         raise HTTPException(status_code=400, detail="Inactive user")
 
-    access_token = security.create_access_token(subject=user.id)
-    refresh_jwt = security.create_refresh_token(subject=user.id)
-    rt = RefreshToken(
-        user_id=user.id,
-        token=refresh_jwt,
-        expires_at=datetime.now(timezone.utc) + timedelta(days=security.REFRESH_TOKEN_EXPIRE_DAYS),
-    )
-    db.add(rt)
-    db.commit()
-    return {"access_token": access_token, "refresh_token": refresh_jwt, "token_type": "bearer"}
+    if user.two_factor_enabled and user.totp_secret_encrypted:
+        mfa_token = security.create_mfa_token(subject=user.id)
+        return {
+            "access_token": None,
+            "refresh_token": None,
+            "token_type": "bearer",
+            "requires_2fa": True,
+            "mfa_token": mfa_token,
+        }
+
+    return _issue_session_tokens(db, user)
+
+
+@router.post("/login/verify-code", response_model=Token)
+def verify_google_authenticator_login(
+    payload: TotpLoginVerifyRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        decoded = security.decode_token(payload.mfa_token)
+        if decoded.get("type") != "mfa":
+            raise HTTPException(status_code=401, detail="Invalid MFA token type")
+        user_id = int(decoded["sub"])
+    except (JWTError, KeyError, ValueError):
+        raise HTTPException(status_code=401, detail="Expired or invalid verification session. Please sign in again.")
+
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user or not user.two_factor_enabled or not user.totp_secret_encrypted:
+        raise HTTPException(status_code=400, detail="Google Authenticator is not configured for this account.")
+    if user.status == "suspended":
+        raise HTTPException(status_code=400, detail="Inactive user")
+
+    secret = security.decrypt_totp_secret(user.totp_secret_encrypted)
+    if not security.verify_totp_code(secret, payload.code):
+        raise HTTPException(status_code=400, detail="Invalid 6-digit Google Authenticator code.")
+
+    record_audit_log(db, actor_id=user.id, action="login_2fa", entity_type="user", entity_id=user.id)
+    return _issue_session_tokens(db, user)
 
 
 @router.post("/refresh", response_model=Token)
@@ -155,11 +216,74 @@ def reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
     return {"message": "Password updated successfully"}
 
 
+@router.post("/google-authenticator/setup")
+def setup_google_authenticator(
+    current_user: User = Depends(deps.get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    secret = security.generate_totp_secret()
+    current_user.totp_pending_secret_encrypted = security.encrypt_totp_secret(secret)
+    db.commit()
+    uri = security.build_totp_uri(secret, current_user.email)
+    qr_svg_data_uri = security.build_qr_svg_data_uri(uri)
+    return {
+        "secret": secret,
+        "otpauth_uri": uri,
+        "qr_svg_data_uri": qr_svg_data_uri,
+    }
+
+
+@router.post("/google-authenticator/verify-setup")
+def verify_google_authenticator_setup(
+    payload: TotpVerifyCodeRequest,
+    current_user: User = Depends(deps.get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    if not current_user.totp_pending_secret_encrypted:
+        raise HTTPException(status_code=400, detail="No pending Google Authenticator setup found. Start setup first.")
+
+    secret = security.decrypt_totp_secret(current_user.totp_pending_secret_encrypted)
+    if not security.verify_totp_code(secret, payload.code):
+        raise HTTPException(status_code=400, detail="Invalid 6-digit Google Authenticator code. Please try again.")
+
+    current_user.totp_secret_encrypted = current_user.totp_pending_secret_encrypted
+    current_user.totp_pending_secret_encrypted = None
+    current_user.two_factor_enabled = True
+    current_user.totp_verified_at = datetime.now(timezone.utc)
+    record_audit_log(db, actor_id=current_user.id, action="enable_google_authenticator", entity_type="user", entity_id=current_user.id)
+    db.commit()
+    return {"two_factor_enabled": True}
+
+
+@router.post("/google-authenticator/disable")
+def disable_google_authenticator(
+    payload: TotpDisableRequest,
+    current_user: User = Depends(deps.get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    if not security.verify_password(payload.password, current_user.hashed_password):
+        raise HTTPException(status_code=400, detail="Incorrect password")
+    if current_user.totp_secret_encrypted:
+        secret = security.decrypt_totp_secret(current_user.totp_secret_encrypted)
+        if not security.verify_totp_code(secret, payload.code):
+            raise HTTPException(status_code=400, detail="Invalid 6-digit Google Authenticator code.")
+
+    current_user.two_factor_enabled = False
+    current_user.totp_secret_encrypted = None
+    current_user.totp_pending_secret_encrypted = None
+    current_user.totp_verified_at = None
+    record_audit_log(db, actor_id=current_user.id, action="disable_google_authenticator", entity_type="user", entity_id=current_user.id)
+    db.commit()
+    return {"two_factor_enabled": False}
+
+
 @router.post("/2fa/toggle")
 def toggle_2fa(
     current_user: User = Depends(deps.get_current_active_user),
     db: Session = Depends(get_db),
 ):
+    if not current_user.two_factor_enabled and not current_user.totp_secret_encrypted:
+        raise HTTPException(status_code=400, detail="Complete Google Authenticator QR setup first.")
     current_user.two_factor_enabled = not bool(current_user.two_factor_enabled)
     db.commit()
     return {"two_factor_enabled": current_user.two_factor_enabled}

@@ -135,6 +135,15 @@ export function AdminSecurityPage() {
         <Badge variant={u.status === 'active' ? 'success' : 'warning'}>{u.status}</Badge>
       ),
     },
+    {
+      key: '2fa',
+      header: 'Authenticator',
+      render: (u) => (
+        <Badge variant={u.two_factor_enabled ? 'success' : 'neutral'}>
+          {u.two_factor_enabled ? '2FA On' : 'Off'}
+        </Badge>
+      ),
+    },
   ];
 
   const handleCreateUser = async (e: React.FormEvent) => {

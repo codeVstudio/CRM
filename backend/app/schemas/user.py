@@ -108,6 +108,8 @@ class UserResponse(UserInDBBase):
 
 
 class Token(BaseModel):
-    access_token: str
+    access_token: Optional[str] = None
     refresh_token: Optional[str] = None
-    token_type: str
+    token_type: str = "bearer"
+    requires_2fa: bool = False
+    mfa_token: Optional[str] = None
