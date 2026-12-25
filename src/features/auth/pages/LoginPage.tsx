@@ -64,6 +64,8 @@ export function LoginPage() {
       }
       const data = (await res.json()) as LoginTokenResponse;
       if (data.requires_2fa && data.mfa_token) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('refresh_token');
         setMfaToken(data.mfa_token);
         setTotpCode('');
         return;

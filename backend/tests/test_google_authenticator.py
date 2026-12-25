@@ -53,7 +53,13 @@ def test_google_authenticator_full_lifecycle(client):
     assert good_verify.status_code == 200
     assert good_verify.json()["two_factor_enabled"] is True
 
-    # 4. Login now pauses for 6-digit Google Authenticator code
+    # 4. Wrong password fails BEFORE 2FA prompt; correct email + password pauses for 6-digit code
+    wrong_pw_login = client.post(
+        "/api/v1/auth/login",
+        data={"username": email, "password": "WrongPassword123!"},
+    )
+    assert wrong_pw_login.status_code == 400
+
     login2 = client.post(
         "/api/v1/auth/login",
         data={"username": email, "password": password},
@@ -63,6 +69,13 @@ def test_google_authenticator_full_lifecycle(client):
     assert d2["requires_2fa"] is True
     assert d2["mfa_token"]
     assert d2["access_token"] is None
+
+    # mfa_token cannot be used directly as an API access token
+    mfa_as_bearer = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {d2['mfa_token']}"},
+    )
+    assert mfa_as_bearer.status_code in (401, 403)
 
     # 5. Wrong code on verify-code fails
     bad_step2 = client.post(

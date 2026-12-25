@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Save, Lock } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
+import { GoogleAuthenticatorCard } from '@/features/auth';
 import { resolveRole } from '@/lib/permissions';
 import type { User } from '@/types/crm';
 import { PageHeader } from '@/components/layout';
@@ -195,6 +196,12 @@ export function MyProfilePage() {
           </div>
         </Card>
       )}
+
+      <GoogleAuthenticatorCard
+        onStatusChange={(enabled) =>
+          setProfile((prev) => (prev ? { ...prev, two_factor_enabled: enabled } : prev))
+        }
+      />
 
       <Card className="p-6">
         <h3 className="text-base font-semibold text-cv-text-primary mb-4">Change Password</h3>
