@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ProtectedRoute } from '@/components/layout';
 import { LoadingScreen } from '@/components/feedback';
 import { LoginPage, RegisterPage, ForgotPasswordPage } from '@/features/auth';
@@ -41,6 +41,7 @@ const Messages = lazy(() => import('./pages/Messages').then((m) => ({ default: m
 const Files = lazy(() => import('./pages/Files').then((m) => ({ default: m.Files })));
 const CompanyProfile = lazy(() => import('./pages/CompanyProfile').then((m) => ({ default: m.CompanyProfile })));
 const LeadDetails = lazy(() => import('./pages/LeadDetails').then((m) => ({ default: m.LeadDetails })));
+const NotFound = lazy(() => import('./pages/NotFound').then((m) => ({ default: m.NotFound })));
 
 function App() {
   return (
@@ -85,6 +86,7 @@ function App() {
             <Route path="/ai-assist" element={<AiAssistPage />} />
 
             {/* Legacy route aliases preserved */}
+            <Route path="/dashboard" element={<Navigate to="/" replace />} />
             <Route path="/acquisition" element={<AnalyticsV2Page />} />
             <Route path="/acquisition/discovery" element={<LeadsPage />} />
             <Route path="/acquisition/leads" element={<LeadsPage />} />
@@ -110,6 +112,8 @@ function App() {
             <Route path="/settings" element={<SettingsV2Page />} />
             <Route path="/audit-logs" element={<AdminSecurityPage />} />
           </Route>
+
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
     </BrowserRouter>

@@ -11,6 +11,12 @@
           "format": "url",
           "env": "BACKEND_URL"
         }
+      ],
+      "rewrites": [
+        {
+          "source": "/(.*)",
+          "destination": "/index.html"
+        }
       ]
     },
     "backend": {
