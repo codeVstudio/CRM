@@ -7,6 +7,7 @@ export interface User {
   status: string;
   is_admin: boolean;
   role: UserRole;
+  display_role?: string | null;
   modules: string[];
   company_id?: number;
   phone?: string | null;

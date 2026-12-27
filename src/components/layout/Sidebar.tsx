@@ -334,7 +334,7 @@ export function Sidebar({
                 <div className="flex-1 text-left min-w-0">
                   <p className="text-xs font-semibold text-cv-text-primary truncate">{user.name}</p>
                   <p className="text-[10px] uppercase tracking-wider font-mono text-cv-primary">
-                    {role}
+                    {user.display_role || (role === 'super_admin' ? 'Co-Founder' : role === 'hr' ? 'HR' : 'Employee')}
                   </p>
                 </div>
                 <ChevronUp size={14} className="text-cv-text-muted shrink-0" />

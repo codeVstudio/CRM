@@ -5,7 +5,7 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 from jose import JWTError
 from app.db.database import get_db
-from app.db.models import User, RefreshToken
+from app.db.models import User, RefreshToken, HrProfile
 from app.schemas.user import UserCreate, UserResponse, Token
 from app.core import security
 from app.core.config import settings
@@ -290,5 +290,23 @@ def toggle_2fa(
 
 
 @router.get("/me", response_model=UserResponse)
-def read_users_me(current_user: User = Depends(deps.get_current_user)):
-    return current_user
+def read_users_me(
+    current_user: User = Depends(deps.get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role == "super_admin":
+        display_role = "Co-Founder"
+    elif current_user.role == "hr":
+        display_role = "HR"
+    else:
+        prof = db.query(HrProfile).filter(HrProfile.user_id == current_user.id).first()
+        if prof and prof.person_type == "intern":
+            display_role = "Intern"
+        elif prof and prof.designation:
+            display_role = prof.designation
+        else:
+            display_role = "Employee"
+
+    resp = UserResponse.model_validate(current_user)
+    resp.display_role = display_role
+    return resp
