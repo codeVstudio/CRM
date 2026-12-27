@@ -882,6 +882,7 @@ class DailyWorkLog(Base):
     plan_tomorrow = Column(String, nullable=True)
     github_commits_count = Column(Integer, default=0, nullable=False)
     github_commits_json = Column(JSON, default=list, nullable=False)
+    github_repo = Column(String, nullable=True)
     is_commit_verified = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 

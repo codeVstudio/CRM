@@ -36,9 +36,15 @@ interface GitHubCommitItem {
   timestamp: string;
 }
 
+interface GitHubRepoItem {
+  full_name: string;
+  private: boolean;
+}
+
 interface GitHubCheckResponse {
   verified: boolean;
   count: number;
+  repo: string;
   github_username: string;
   date: string;
   commits: GitHubCommitItem[];
@@ -51,6 +57,7 @@ interface DailyWorkLogRow {
   user_email: string;
   display_role?: string;
   github_username?: string | null;
+  github_repo?: string | null;
   log_date: string;
   summary_today: string;
   blockers?: string | null;
@@ -76,6 +83,8 @@ export function DailyStandupPage() {
 
   // Submission form state
   const [logDate, setLogDate] = useState(getTodayISO());
+  const [githubRepo, setGithubRepo] = useState('');
+  const [availableRepos, setAvailableRepos] = useState<GitHubRepoItem[]>([]);
   const [githubUsername, setGithubUsername] = useState('');
   const [summaryToday, setSummaryToday] = useState('');
   const [blockers, setBlockers] = useState('');
@@ -109,22 +118,47 @@ export function DailyStandupPage() {
     void loadLogs();
   }, [loadLogs]);
 
+  useEffect(() => {
+    api
+      .get<GitHubRepoItem[]>('/daily-logs/github-repos')
+      .then((repos) => {
+        if (Array.isArray(repos)) setAvailableRepos(repos);
+      })
+      .catch(() => {
+        // Optional repo suggestions; users can still type owner/repo manually
+      });
+  }, []);
+
   const handleVerifyGithub = async () => {
+    const repoClean = githubRepo.trim();
+    if (!repoClean) {
+      pushToast({
+        title: 'Enter or select a repository (owner/repo) first',
+        variant: 'error',
+      });
+      return;
+    }
     setCheckingGithub(true);
     try {
-      const params = new URLSearchParams({ date: logDate });
-      if (githubUsername.trim()) params.set('username', githubUsername.trim().replace(/^@/, ''));
+      const params = new URLSearchParams({
+        repo: repoClean,
+        date: logDate,
+      });
+      if (githubUsername.trim()) {
+        params.set('github_username', githubUsername.trim().replace(/^@/, ''));
+      }
       const res = await api.get<GitHubCheckResponse>(`/daily-logs/github-check?${params.toString()}`);
       setGithubResult(res);
+      setGithubRepo(res.repo);
       setGithubUsername(res.github_username);
       if (res.verified) {
         pushToast({
-          title: `Verified ${res.count} commit${res.count === 1 ? '' : 's'} on GitHub`,
+          title: `Verified ${res.count} commit${res.count === 1 ? '' : 's'} in ${res.repo}`,
           variant: 'success',
         });
       } else {
         pushToast({
-          title: `No commits pushed by @${res.github_username} on ${res.date}`,
+          title: `No commits by @${res.github_username} in ${res.repo} on ${res.date}`,
           variant: 'info',
         });
       }
@@ -143,13 +177,15 @@ export function DailyStandupPage() {
     if (!summaryToday.trim()) return;
     setSubmitting(true);
     try {
+      const verifiedMatch = githubResult?.date === logDate && githubResult?.repo === githubRepo.trim();
       await api.post<DailyWorkLogRow>('/daily-logs', {
         log_date: logDate,
         summary_today: summaryToday.trim(),
         blockers: blockers.trim() || null,
         plan_tomorrow: planTomorrow.trim() || null,
+        github_repo: githubRepo.trim() || null,
         github_username: githubUsername.trim().replace(/^@/, '') || null,
-        github_commits: githubResult?.date === logDate ? githubResult.commits : [],
+        github_commits: verifiedMatch ? githubResult.commits : [],
       });
       setSummaryToday('');
       setBlockers('');
@@ -212,9 +248,9 @@ export function DailyStandupPage() {
         />
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
               <Input
-                label="Date"
+                label="Date (IST)"
                 type="date"
                 required
                 value={logDate}
@@ -223,6 +259,27 @@ export function DailyStandupPage() {
                   setGithubResult(null);
                 }}
               />
+              <div>
+                <Input
+                  label="Repository (owner/repo)"
+                  list="github-repo-options"
+                  placeholder="codeVstudio/CRM"
+                  value={githubRepo}
+                  onChange={(e) => {
+                    setGithubRepo(e.target.value);
+                    setGithubResult(null);
+                  }}
+                />
+                {availableRepos.length > 0 && (
+                  <datalist id="github-repo-options">
+                    {availableRepos.map((r) => (
+                      <option key={r.full_name} value={r.full_name}>
+                        {r.private ? 'Private' : 'Public'}
+                      </option>
+                    ))}
+                  </datalist>
+                )}
+              </div>
               <Input
                 label="GitHub Username"
                 placeholder="e.g. octocat"
@@ -233,6 +290,7 @@ export function DailyStandupPage() {
                 type="button"
                 variant="outline"
                 loading={checkingGithub}
+                disabled={!githubRepo.trim()}
                 icon={<GitCommitHorizontal size={15} />}
                 onClick={() => void handleVerifyGithub()}
               >
@@ -247,12 +305,16 @@ export function DailyStandupPage() {
                     {githubResult.verified ? (
                       <>
                         <CheckCircle2 size={16} className="text-cv-success" />
-                        <span>Commits verified for @{githubResult.github_username}</span>
+                        <span>
+                          Commits verified in <span className="font-mono">{githubResult.repo}</span> for @{githubResult.github_username}
+                        </span>
                       </>
                     ) : (
                       <>
                         <AlertTriangle size={16} className="text-cv-warning" />
-                        <span>No commits found for @{githubResult.github_username} on {githubResult.date}</span>
+                        <span>
+                          No commits found in <span className="font-mono">{githubResult.repo}</span> for @{githubResult.github_username} on {githubResult.date}
+                        </span>
                       </>
                     )}
                   </div>
@@ -377,6 +439,7 @@ export function DailyStandupPage() {
                       </div>
                       <p className="text-xs text-cv-text-muted font-mono">
                         {log.log_date}
+                        {log.github_repo ? ` · ${log.github_repo}` : ''}
                         {log.github_username ? ` · @${log.github_username}` : ''}
                       </p>
                     </div>

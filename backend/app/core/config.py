@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: Optional[str] = None
     SMTP_FROM_NAME: str = "codeVstudio"
     SMTP_USE_SSL: bool = True
+    GITHUB_TOKEN: Optional[str] = None
+    GITHUB_ORG: str = "codeVstudio"
     AI_API_KEY: Optional[str] = None
     ACQUISITION_DISCOVERY_API_KEY: Optional[str] = None
     ACQUISITION_DISCOVERY_CX: Optional[str] = None
