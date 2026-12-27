@@ -48,11 +48,21 @@ class Settings(BaseSettings):
     STORAGE_BUCKET: str = "crm-files"
     EMAIL_API_KEY: Optional[str] = None
     EMAIL_FROM: Optional[str] = None
+    SMTP_HOST: Optional[str] = None
+    SMTP_PORT: int = 465
+    SMTP_USER: Optional[str] = None
+    SMTP_PASSWORD: Optional[str] = None
+    SMTP_FROM_NAME: str = "codeVstudio"
+    SMTP_USE_SSL: bool = True
     AI_API_KEY: Optional[str] = None
     ACQUISITION_DISCOVERY_API_KEY: Optional[str] = None
     ACQUISITION_DISCOVERY_CX: Optional[str] = None
     ACQUISITION_AI_API_KEY: Optional[str] = None
     ACQUISITION_EMAIL_API_KEY: Optional[str] = None
+
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(self.SMTP_HOST and self.SMTP_USER and self.SMTP_PASSWORD)
 
     @property
     def is_production(self) -> bool:

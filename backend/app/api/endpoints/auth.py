@@ -189,6 +189,24 @@ def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
     user.reset_token = token
     user.reset_token_expires = datetime.now(timezone.utc) + timedelta(minutes=30)
     db.commit()
+
+    if settings.smtp_configured:
+        from app.core.providers import send_email
+        reset_link = f"https://crm.codevstudio.in/reset-password?token={token}"
+        try:
+            send_email(
+                to_email=user.email,
+                subject="Reset your codeVstudio CRM password",
+                content=(
+                    f"Hi {user.name},\n\n"
+                    f"Use the link below to reset your codeVstudio CRM password (expires in 30 minutes):\n\n"
+                    f"{reset_link}\n\n"
+                    f"If you did not request this, you can safely ignore this email."
+                ),
+            )
+        except Exception:
+            pass
+
     resp = {"message": "If an account exists, a reset link has been generated."}
     if not settings.is_production:
         resp["dev_reset_token"] = token
