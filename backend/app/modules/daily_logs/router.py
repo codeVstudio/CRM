@@ -107,37 +107,57 @@ def _fetch_repo_commits_for_date(repo: str, github_username: str, target_date: s
     return commits
 
 
+_DEFAULT_COMPANY_REPOS: list[dict] = [
+    {"full_name": "codeVstudio/CRM", "private": True},
+]
+
+
 @router.get("/github-repos")
 def list_github_repos(
     _: User = Depends(deps.get_current_active_user),
 ):
+    results: list[dict] = []
+    seen: set[str] = set()
+
+    def _add_repo(full_name: str, is_private: bool) -> None:
+        cleaned = full_name.strip()
+        if not cleaned:
+            return
+        key = cleaned.lower()
+        if key in seen:
+            return
+        seen.add(key)
+        results.append({"full_name": cleaned, "private": is_private})
+
+    # Always keep default company repositories at the top
+    for default_repo in _DEFAULT_COMPANY_REPOS:
+        _add_repo(default_repo["full_name"], default_repo["private"])
+
     token = (settings.GITHUB_TOKEN or "").strip()
-    if not token:
-        return []
+    if token:
+        try:
+            with httpx.Client(timeout=12.0) as client:
+                resp = client.get(
+                    "https://api.github.com/user/repos",
+                    headers=_github_headers(),
+                    params={
+                        "per_page": 100,
+                        "sort": "updated",
+                        "affiliation": "owner,collaborator,organization_member",
+                    },
+                )
+                resp.raise_for_status()
+                repos = resp.json()
+                if isinstance(repos, list):
+                    for r in repos:
+                        fn = str(r.get("full_name") or "")
+                        if fn:
+                            _add_repo(fn, bool(r.get("private")))
+        except Exception:
+            # Keep default company repos even if GitHub API is unreachable
+            pass
 
-    try:
-        with httpx.Client(timeout=12.0) as client:
-            resp = client.get(
-                "https://api.github.com/user/repos",
-                headers=_github_headers(),
-                params={"per_page": 100, "sort": "updated"},
-            )
-            resp.raise_for_status()
-            repos = resp.json()
-    except Exception as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Could not fetch GitHub repositories: {str(exc)}",
-        )
-
-    if not isinstance(repos, list):
-        return []
-
-    return [
-        {"full_name": str(r.get("full_name") or ""), "private": bool(r.get("private"))}
-        for r in repos
-        if r.get("full_name")
-    ]
+    return results
 
 
 @router.get("/github-check")

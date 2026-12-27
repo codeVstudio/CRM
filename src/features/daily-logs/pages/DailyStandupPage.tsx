@@ -16,6 +16,7 @@ import { PageHeader } from '@/components/layout';
 import {
   Button,
   Input,
+  Select,
   Textarea,
   Badge,
   Card,
@@ -72,6 +73,9 @@ function getTodayISO(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+const CUSTOM_REPO_VALUE = '__custom__';
+const DEFAULT_REPOS: GitHubRepoItem[] = [{ full_name: 'codeVstudio/CRM', private: true }];
+
 export function DailyStandupPage() {
   const user = useAuthStore((s) => s.user);
   const canViewTeam = isHrOrSuperAdmin(user);
@@ -83,8 +87,10 @@ export function DailyStandupPage() {
 
   // Submission form state
   const [logDate, setLogDate] = useState(getTodayISO());
-  const [githubRepo, setGithubRepo] = useState('');
-  const [availableRepos, setAvailableRepos] = useState<GitHubRepoItem[]>([]);
+  const [selectedRepoOption, setSelectedRepoOption] = useState(DEFAULT_REPOS[0].full_name);
+  const [customRepo, setCustomRepo] = useState('');
+  const [availableRepos, setAvailableRepos] = useState<GitHubRepoItem[]>(DEFAULT_REPOS);
+  const githubRepo = selectedRepoOption === CUSTOM_REPO_VALUE ? customRepo : selectedRepoOption;
   const [githubUsername, setGithubUsername] = useState('');
   const [summaryToday, setSummaryToday] = useState('');
   const [blockers, setBlockers] = useState('');
@@ -122,10 +128,17 @@ export function DailyStandupPage() {
     api
       .get<GitHubRepoItem[]>('/daily-logs/github-repos')
       .then((repos) => {
-        if (Array.isArray(repos)) setAvailableRepos(repos);
+        if (Array.isArray(repos) && repos.length > 0) {
+          setAvailableRepos(repos);
+          setSelectedRepoOption((prev) =>
+            prev === CUSTOM_REPO_VALUE || repos.some((r) => r.full_name === prev)
+              ? prev
+              : repos[0].full_name
+          );
+        }
       })
       .catch(() => {
-        // Optional repo suggestions; users can still type owner/repo manually
+        // Keep default company repository list if request fails
       });
   }, []);
 
@@ -149,7 +162,12 @@ export function DailyStandupPage() {
       }
       const res = await api.get<GitHubCheckResponse>(`/daily-logs/github-check?${params.toString()}`);
       setGithubResult(res);
-      setGithubRepo(res.repo);
+      if (availableRepos.some((r) => r.full_name === res.repo)) {
+        setSelectedRepoOption(res.repo);
+      } else {
+        setSelectedRepoOption(CUSTOM_REPO_VALUE);
+        setCustomRepo(res.repo);
+      }
       setGithubUsername(res.github_username);
       if (res.verified) {
         pushToast({
@@ -259,27 +277,32 @@ export function DailyStandupPage() {
                   setGithubResult(null);
                 }}
               />
-              <div>
+              <Select
+                label="Repository"
+                value={selectedRepoOption}
+                onChange={(e) => {
+                  setSelectedRepoOption(e.target.value);
+                  setGithubResult(null);
+                }}
+                options={[
+                  ...availableRepos.map((r) => ({
+                    value: r.full_name,
+                    label: `${r.full_name}${r.private ? ' 🔒 (Private)' : ''}`,
+                  })),
+                  { value: CUSTOM_REPO_VALUE, label: 'Custom (enter owner/repo)...' },
+                ]}
+              />
+              {selectedRepoOption === CUSTOM_REPO_VALUE && (
                 <Input
-                  label="Repository (owner/repo)"
-                  list="github-repo-options"
-                  placeholder="codeVstudio/CRM"
-                  value={githubRepo}
+                  label="Custom Repository (owner/repo)"
+                  placeholder="owner/repo"
+                  value={customRepo}
                   onChange={(e) => {
-                    setGithubRepo(e.target.value);
+                    setCustomRepo(e.target.value);
                     setGithubResult(null);
                   }}
                 />
-                {availableRepos.length > 0 && (
-                  <datalist id="github-repo-options">
-                    {availableRepos.map((r) => (
-                      <option key={r.full_name} value={r.full_name}>
-                        {r.private ? 'Private' : 'Public'}
-                      </option>
-                    ))}
-                  </datalist>
-                )}
-              </div>
+              )}
               <Input
                 label="GitHub Username"
                 placeholder="e.g. octocat"
