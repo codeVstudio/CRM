@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Key, Download, Database, Plus, UserPlus } from 'lucide-react';
+import { Key, Download, Database, Plus, UserPlus, Trash2, Copy } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatRelativeTime } from '@/lib/formatters';
 import { isSuperAdmin, isProtectedSuperAdmin, resolveRole } from '@/lib/permissions';
@@ -279,8 +279,26 @@ export function AdminSecurityPage() {
           </form>
 
           {createdSecret && (
-            <div className="p-3.5 rounded-xl bg-cv-primary-light border border-cv-primary-border text-xs font-mono">
-              Copy secret now (shown once): <strong>{createdSecret}</strong>
+            <div className="p-3.5 rounded-xl bg-cv-primary-light border border-cv-primary-border text-xs font-mono flex flex-wrap items-center justify-between gap-3">
+              <span className="break-all">
+                Copy secret now (shown once): <strong>{createdSecret}</strong>
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                icon={<Copy size={13} />}
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(createdSecret);
+                    pushToast({ title: 'API key secret copied', variant: 'success' });
+                  } catch {
+                    pushToast({ title: 'Failed to copy secret', variant: 'error' });
+                  }
+                }}
+              >
+                Copy
+              </Button>
             </div>
           )}
 
@@ -291,6 +309,39 @@ export function AdminSecurityPage() {
               { key: 'name', header: 'Key Name', render: (k) => <span className="inline-flex items-center gap-2 font-semibold"><Key size={13} />{k.name}</span> },
               { key: 'prefix', header: 'Prefix', render: (k) => <span className="font-mono text-xs">{k.key_prefix}...</span> },
               { key: 'active', header: 'Status', render: (k) => <Badge variant={k.is_active ? 'success' : 'danger'}>{k.is_active ? 'Active' : 'Revoked'}</Badge> },
+              {
+                key: 'actions',
+                header: 'Actions',
+                render: (k) =>
+                  k.is_active ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      icon={<Trash2 size={13} />}
+                      className="text-cv-danger hover:bg-cv-danger-light"
+                      onClick={async () => {
+                        if (!window.confirm(`Revoke API key "${k.name}"? Any integration using it will immediately stop working.`)) {
+                          return;
+                        }
+                        try {
+                          await api.delete(`/admin/api-keys/${k.id}`);
+                          pushToast({ title: 'API key revoked', variant: 'success' });
+                          await loadData();
+                        } catch (err) {
+                          pushToast({
+                            title: err instanceof Error ? err.message : 'Failed to revoke API key',
+                            variant: 'error',
+                          });
+                        }
+                      }}
+                    >
+                      Revoke
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-cv-text-muted">—</span>
+                  ),
+              },
             ]}
           />
         </div>
