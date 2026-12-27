@@ -52,6 +52,7 @@ function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ForgotPasswordPage />} />
           <Route path="/public/lead-form" element={<PublicLeadFormPage />} />
           <Route path="/public/brief/:token" element={<PublicBriefPage />} />
           <Route path="/public/proposal/:token" element={<PublicProposalPage />} />
