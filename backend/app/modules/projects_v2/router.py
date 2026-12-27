@@ -4,9 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.db.database import get_db
-from app.db.models import Project, Milestone, TimeEntry, Company, User
+from app.db.models import Project, Milestone, TimeEntry, Company, User, Task
 from app.api import deps
 from app.shared.audit import record_audit_log
+from app.shared.rbac import resolve_user_role
 
 router = APIRouter()
 
@@ -19,8 +20,25 @@ class TimeEntryPayload(BaseModel):
 
 
 @router.get("")
-def list_projects_v2(db: Session = Depends(get_db), _: User = Depends(deps.get_current_active_user)):
-    rows = db.query(Project).order_by(Project.created_at.desc()).all()
+def list_projects_v2(db: Session = Depends(get_db), current_user: User = Depends(deps.get_current_active_user)):
+    role = resolve_user_role(current_user)
+    if role == "user":
+        task_proj_ids = [
+            row[0]
+            for row in db.query(Task.project_id)
+            .filter(Task.assigned_user_id == current_user.id, Task.project_id.isnot(None))
+            .distinct()
+            .all()
+        ]
+        filters = [Project.user_id == current_user.id]
+        if current_user.company_id:
+            filters.append(Project.company_id == current_user.company_id)
+        if task_proj_ids:
+            filters.append(Project.id.in_(task_proj_ids))
+        from sqlalchemy import or_
+        rows = db.query(Project).filter(or_(*filters)).order_by(Project.created_at.desc()).all()
+    else:
+        rows = db.query(Project).order_by(Project.created_at.desc()).all()
     out = []
     for p in rows:
         comp = db.query(Company).filter(Company.id == p.company_id).first()
@@ -33,8 +51,8 @@ def list_projects_v2(db: Session = Depends(get_db), _: User = Depends(deps.get_c
             "description": p.description,
             "status": p.status,
             "health": p.health or "on_track",
-            "budget": p.budget or 0,
-            "actual_cost": p.actual_cost or 0,
+            "budget": 0 if role == "user" else (p.budget or 0),
+            "actual_cost": 0 if role == "user" else (p.actual_cost or 0),
             "logged_hours": round(hours, 1),
             "currency": p.currency or "INR",
             "start_date": p.start_date,

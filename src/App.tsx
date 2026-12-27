@@ -34,6 +34,7 @@ const HrDashboardPage = lazy(() => import('@/features/hr').then((m) => ({ defaul
 const HrSectionPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrSectionPage })));
 const SettingsV2Page = lazy(() => import('@/features/settings').then((m) => ({ default: m.SettingsV2Page })));
 const AiAssistPage = lazy(() => import('@/features/ai-assist').then((m) => ({ default: m.AiAssistPage })));
+const DailyStandupPage = lazy(() => import('@/features/daily-logs').then((m) => ({ default: m.DailyStandupPage })));
 
 // Existing detail/collaboration pages preserved cleanly
 const ProjectDetails = lazy(() => import('./pages/ProjectDetails').then((m) => ({ default: m.ProjectDetails })));
@@ -57,41 +58,74 @@ function App() {
           <Route path="/public/brief/:token" element={<PublicBriefPage />} />
           <Route path="/public/proposal/:token" element={<PublicProposalPage />} />
 
-          {/* Authenticated Workspace */}
+          {/* Authenticated Workspace (shared across roles) */}
           <Route element={<ProtectedRoute />}>
             <Route path="/" element={<PulseHomePage />} />
+            <Route path="/daily-standup" element={<DailyStandupPage />} />
             <Route path="/profile" element={<MyProfilePage />} />
-            <Route path="/portal" element={<ClientPortalPage />} />
-            <Route path="/company-profile" element={<CompanyProfile />} />
-            <Route path="/leads" element={<LeadsPage />} />
-            <Route path="/clients" element={<CompaniesPage />} />
-            <Route path="/clients/:id/thread" element={<ClientThreadPage />} />
-            <Route path="/contacts" element={<ContactsPage />} />
-            <Route path="/deals" element={<PipelinePage />} />
-            <Route path="/activities" element={<ActivitiesPage />} />
             <Route path="/tasks" element={<TasksPage />} />
-            <Route path="/project-briefs" element={<BriefsPage />} />
-            <Route path="/proposals" element={<ProposalsPage />} />
-            <Route path="/projects" element={<ProjectsV2Page />} />
-            <Route path="/projects/:id" element={<ProjectDetails />} />
-            <Route path="/contracts" element={<ContractsPage />} />
-            <Route path="/finance" element={<FinanceV2Page />} />
-            <Route path="/retention" element={<RetentionPage />} />
+            <Route path="/activities" element={<ActivitiesPage />} />
             <Route path="/messages" element={<Messages />} />
             <Route path="/files" element={<Files />} />
             <Route path="/calendar" element={<CalendarPage />} />
-            <Route path="/automations" element={<AutomationsPage />} />
-            <Route path="/emails" element={<EmailsPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
-            <Route path="/analytics" element={<AnalyticsV2Page />} />
-            <Route path="/ai-assist" element={<AiAssistPage />} />
-
-            {/* Legacy route aliases preserved */}
             <Route path="/dashboard" element={<Navigate to="/" replace />} />
+          </Route>
+
+          {/* Projects (Super Admin + User) */}
+          <Route element={<ProtectedRoute moduleId="projects" />}>
+            <Route path="/projects" element={<ProjectsV2Page />} />
+            <Route path="/projects/:id" element={<ProjectDetails />} />
+          </Route>
+
+          {/* Super Admin-only CRM, Delivery, Finance & Automation Modules */}
+          <Route element={<ProtectedRoute moduleId="finance" />}>
+            <Route path="/finance" element={<FinanceV2Page />} />
+          </Route>
+          <Route element={<ProtectedRoute moduleId="companies" />}>
+            <Route path="/clients" element={<CompaniesPage />} />
+            <Route path="/clients/:id/thread" element={<ClientThreadPage />} />
+            <Route path="/company-profile" element={<CompanyProfile />} />
+          </Route>
+          <Route element={<ProtectedRoute moduleId="analytics" />}>
+            <Route path="/analytics" element={<AnalyticsV2Page />} />
             <Route path="/acquisition" element={<AnalyticsV2Page />} />
+          </Route>
+          <Route element={<ProtectedRoute moduleId="leads" />}>
+            <Route path="/leads" element={<LeadsPage />} />
             <Route path="/acquisition/discovery" element={<LeadsPage />} />
             <Route path="/acquisition/leads" element={<LeadsPage />} />
             <Route path="/acquisition/leads/:id" element={<LeadDetails />} />
+          </Route>
+          <Route element={<ProtectedRoute moduleId="contacts" />}>
+            <Route path="/contacts" element={<ContactsPage />} />
+          </Route>
+          <Route element={<ProtectedRoute moduleId="deals" />}>
+            <Route path="/deals" element={<PipelinePage />} />
+          </Route>
+          <Route element={<ProtectedRoute moduleId="briefs" />}>
+            <Route path="/project-briefs" element={<BriefsPage />} />
+          </Route>
+          <Route element={<ProtectedRoute moduleId="proposals" />}>
+            <Route path="/proposals" element={<ProposalsPage />} />
+          </Route>
+          <Route element={<ProtectedRoute moduleId="contracts" />}>
+            <Route path="/contracts" element={<ContractsPage />} />
+          </Route>
+          <Route element={<ProtectedRoute moduleId="retention" />}>
+            <Route path="/retention" element={<RetentionPage />} />
+          </Route>
+          <Route element={<ProtectedRoute moduleId="client-portal" />}>
+            <Route path="/portal" element={<ClientPortalPage />} />
+          </Route>
+          <Route element={<ProtectedRoute moduleId="automations" />}>
+            <Route path="/automations" element={<AutomationsPage />} />
+          </Route>
+          <Route element={<ProtectedRoute moduleId="emails" />}>
+            <Route path="/emails" element={<EmailsPage />} />
+          </Route>
+          <Route element={<ProtectedRoute moduleId="ai-assist" />}>
+            <Route path="/ai-assist" element={<AiAssistPage />} />
           </Route>
 
           <Route element={<ProtectedRoute hrAllowed />}>

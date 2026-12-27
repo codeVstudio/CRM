@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Clock, ExternalLink, Plus } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatCurrency } from '@/lib/formatters';
+import { useAuthStore } from '@/store/auth';
+import { isFieldVisible } from '@/lib/permissions';
 import { useUiStore } from '@/store/ui';
 import { PageHeader } from '@/components/layout';
 import { DataTable, type DataTableColumn } from '@/components/data';
@@ -24,6 +26,8 @@ interface ProjectV2 {
 
 export function ProjectsV2Page() {
   const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
+  const showBudget = isFieldVisible(user, 'projects', 'internal_cost');
   const pushToast = useToastStore((s) => s.push);
   const addRecentItem = useUiStore((s) => s.addRecentItem);
 
@@ -73,19 +77,23 @@ export function ProjectsV2Page() {
         </Badge>
       ),
     },
-    {
-      key: 'budget',
-      header: 'Budget vs Actual',
-      render: (p) => (
-        <div className="min-w-[160px] space-y-1">
-          <div className="flex justify-between text-[11px] font-mono">
-            <span>{formatCurrency(p.actual_cost, p.currency)}</span>
-            <span className="text-cv-text-muted">/ {formatCurrency(p.budget, p.currency)}</span>
-          </div>
-          <Progress value={p.actual_cost} max={p.budget || 1} />
-        </div>
-      ),
-    },
+    ...(showBudget
+      ? [
+          {
+            key: 'budget',
+            header: 'Budget vs Actual',
+            render: (p: ProjectV2) => (
+              <div className="min-w-[160px] space-y-1">
+                <div className="flex justify-between text-[11px] font-mono">
+                  <span>{formatCurrency(p.actual_cost, p.currency)}</span>
+                  <span className="text-cv-text-muted">/ {formatCurrency(p.budget, p.currency)}</span>
+                </div>
+                <Progress value={p.actual_cost} max={p.budget || 1} />
+              </div>
+            ),
+          },
+        ]
+      : []),
     {
       key: 'hours',
       header: 'Logged',

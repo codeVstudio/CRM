@@ -21,14 +21,14 @@ export const ROLE_PERMISSIONS: Record<UserRole, PermissionMatrix> = {
   },
   hr: {
     modules: [
-      'home', 'tasks', 'activities', 'calendar',
+      'home', 'daily-logs', 'tasks', 'activities', 'calendar',
       'messages', 'files', 'notifications', 'search',
       'hr-dashboard', 'hr-recruitment', 'hr-employees', 'hr-interns',
       'hr-onboarding', 'hr-attendance', 'hr-leave', 'hr-performance',
       'hr-progress', 'hr-reports',
     ],
     canWrite: [
-      'tasks', 'activities', 'messages', 'files', 'hr_users',
+      'daily-logs', 'tasks', 'activities', 'messages', 'files', 'hr_users',
       'hr-dashboard', 'hr-recruitment', 'hr-employees', 'hr-interns',
       'hr-onboarding', 'hr-attendance', 'hr-leave', 'hr-performance',
       'hr-progress', 'hr-reports',
@@ -41,10 +41,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, PermissionMatrix> = {
   },
   user: {
     modules: [
-      'home', 'projects', 'tasks', 'activities', 'calendar',
+      'home', 'daily-logs', 'projects', 'tasks', 'activities', 'calendar',
       'messages', 'files', 'notifications', 'search',
     ],
-    canWrite: ['tasks', 'activities', 'messages', 'files'],
+    canWrite: ['daily-logs', 'tasks', 'activities', 'messages', 'files'],
     hiddenFields: {
       deals: ['value'],
       finance: ['*'],

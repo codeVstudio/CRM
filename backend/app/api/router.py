@@ -17,6 +17,7 @@ from app.modules.retention.router import router as retention_router
 from app.modules.client_portal.router import router as client_portal_router
 from app.modules.collaboration.router import router as collaboration_router
 from app.modules.hr.router import router as hr_router
+from app.modules.daily_logs.router import router as daily_logs_router
 
 api_router = APIRouter()
 api_router.include_router(health.router, prefix="/sys", tags=["system"])
@@ -50,3 +51,4 @@ api_router.include_router(retention_router, prefix="/retention", tags=["retentio
 api_router.include_router(client_portal_router, prefix="/client-portal", tags=["client-portal"])
 api_router.include_router(collaboration_router, tags=["collaboration"])
 api_router.include_router(hr_router, prefix="/hr", tags=["hr"])
+api_router.include_router(daily_logs_router, prefix="/daily-logs", tags=["daily-logs"])
