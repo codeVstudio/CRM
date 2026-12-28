@@ -74,7 +74,6 @@ function getTodayISO(): string {
 }
 
 const CUSTOM_REPO_VALUE = '__custom__';
-const DEFAULT_REPOS: GitHubRepoItem[] = [{ full_name: 'codeVstudio/CRM', private: true }];
 
 export function DailyStandupPage() {
   const user = useAuthStore((s) => s.user);
@@ -87,9 +86,9 @@ export function DailyStandupPage() {
 
   // Submission form state
   const [logDate, setLogDate] = useState(getTodayISO());
-  const [selectedRepoOption, setSelectedRepoOption] = useState(DEFAULT_REPOS[0].full_name);
+  const [selectedRepoOption, setSelectedRepoOption] = useState(CUSTOM_REPO_VALUE);
   const [customRepo, setCustomRepo] = useState('');
-  const [availableRepos, setAvailableRepos] = useState<GitHubRepoItem[]>(DEFAULT_REPOS);
+  const [availableRepos, setAvailableRepos] = useState<GitHubRepoItem[]>([]);
   const githubRepo = selectedRepoOption === CUSTOM_REPO_VALUE ? customRepo : selectedRepoOption;
   const [githubUsername, setGithubUsername] = useState('');
   const [summaryToday, setSummaryToday] = useState('');
@@ -128,17 +127,23 @@ export function DailyStandupPage() {
     api
       .get<GitHubRepoItem[]>('/daily-logs/github-repos')
       .then((repos) => {
-        if (Array.isArray(repos) && repos.length > 0) {
-          setAvailableRepos(repos);
+        const publicRepos = Array.isArray(repos)
+          ? repos.filter((r) => r.private === false)
+          : [];
+        setAvailableRepos(publicRepos);
+        if (publicRepos.length > 0) {
           setSelectedRepoOption((prev) =>
-            prev === CUSTOM_REPO_VALUE || repos.some((r) => r.full_name === prev)
+            publicRepos.some((r) => r.full_name === prev)
               ? prev
-              : repos[0].full_name
+              : publicRepos[0].full_name
           );
+        } else {
+          setSelectedRepoOption(CUSTOM_REPO_VALUE);
         }
       })
       .catch(() => {
-        // Keep default company repository list if request fails
+        setAvailableRepos([]);
+        setSelectedRepoOption(CUSTOM_REPO_VALUE);
       });
   }, []);
 
@@ -287,7 +292,7 @@ export function DailyStandupPage() {
                 options={[
                   ...availableRepos.map((r) => ({
                     value: r.full_name,
-                    label: `${r.full_name}${r.private ? ' 🔒 (Private)' : ''}`,
+                    label: r.full_name,
                   })),
                   { value: CUSTOM_REPO_VALUE, label: 'Custom (enter owner/repo)...' },
                 ]}

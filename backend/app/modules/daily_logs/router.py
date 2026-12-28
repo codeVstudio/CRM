@@ -107,11 +107,6 @@ def _fetch_repo_commits_for_date(repo: str, github_username: str, target_date: s
     return commits
 
 
-_DEFAULT_COMPANY_REPOS: list[dict] = [
-    {"full_name": "codeVstudio/CRM", "private": True},
-]
-
-
 @router.get("/github-repos")
 def list_github_repos(
     _: User = Depends(deps.get_current_active_user),
@@ -119,43 +114,59 @@ def list_github_repos(
     results: list[dict] = []
     seen: set[str] = set()
 
-    def _add_repo(full_name: str, is_private: bool) -> None:
-        cleaned = full_name.strip()
+    def _add_public_repo(repo_obj: dict) -> None:
+        if repo_obj.get("private", False):
+            return
+        cleaned = str(repo_obj.get("full_name") or "").strip()
         if not cleaned:
             return
         key = cleaned.lower()
         if key in seen:
             return
         seen.add(key)
-        results.append({"full_name": cleaned, "private": is_private})
+        results.append({"full_name": cleaned, "private": False})
 
-    # Always keep default company repositories at the top
-    for default_repo in _DEFAULT_COMPANY_REPOS:
-        _add_repo(default_repo["full_name"], default_repo["private"])
-
+    headers = _github_headers()
+    org = (settings.GITHUB_ORG or "").strip()
     token = (settings.GITHUB_TOKEN or "").strip()
-    if token:
-        try:
-            with httpx.Client(timeout=12.0) as client:
+
+    with httpx.Client(timeout=12.0) as client:
+        if org:
+            try:
+                resp = client.get(
+                    f"https://api.github.com/orgs/{org}/repos",
+                    headers=headers,
+                    params={"type": "public", "per_page": 100, "sort": "updated"},
+                )
+                resp.raise_for_status()
+                org_repos = resp.json()
+                if isinstance(org_repos, list):
+                    for r in org_repos:
+                        if isinstance(r, dict):
+                            _add_public_repo(r)
+            except Exception:
+                pass
+
+        if token:
+            try:
                 resp = client.get(
                     "https://api.github.com/user/repos",
-                    headers=_github_headers(),
+                    headers=headers,
                     params={
+                        "type": "public",
                         "per_page": 100,
                         "sort": "updated",
                         "affiliation": "owner,collaborator,organization_member",
                     },
                 )
                 resp.raise_for_status()
-                repos = resp.json()
-                if isinstance(repos, list):
-                    for r in repos:
-                        fn = str(r.get("full_name") or "")
-                        if fn:
-                            _add_repo(fn, bool(r.get("private")))
-        except Exception:
-            # Keep default company repos even if GitHub API is unreachable
-            pass
+                user_repos = resp.json()
+                if isinstance(user_repos, list):
+                    for r in user_repos:
+                        if isinstance(r, dict):
+                            _add_public_repo(r)
+            except Exception:
+                pass
 
     return results
 
