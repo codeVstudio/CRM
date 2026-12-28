@@ -1,7 +1,7 @@
 """Dynamic RBAC roles, permissions, module access, and user profile fields
 
-Revision ID: d4e5f6a70005
-Revises: c3d4e5f60004
+Revision ID: f6a7b8c90007
+Revises: e5f6a7b80006
 Create Date: 2026-12-26 10:22:00.000000
 
 """
@@ -9,8 +9,8 @@ from typing import Sequence, Union
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "d4e5f6a70005"
-down_revision: Union[str, Sequence[str], None] = "c3d4e5f60004"
+revision: str = "f6a7b8c90007"
+down_revision: Union[str, Sequence[str], None] = "e5f6a7b80006"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

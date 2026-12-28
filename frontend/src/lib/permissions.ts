@@ -27,14 +27,14 @@ export const ROLE_PERMISSIONS: Record<'super_admin' | 'admin' | 'hr' | 'user', P
   },
   hr: {
     modules: [
-      'home', 'tasks', 'activities', 'calendar', 'timesheets',
+      'home', 'daily-logs', 'tasks', 'activities', 'calendar', 'timesheets',
       'messages', 'files', 'notifications', 'search',
       'hr-dashboard', 'hr-recruitment', 'hr-employees', 'hr-interns',
       'hr-onboarding', 'hr-attendance', 'hr-leave', 'hr-performance',
       'hr-progress', 'hr-reports',
     ],
     canWrite: [
-      'tasks', 'activities', 'messages', 'files', 'hr_users',
+      'daily-logs', 'tasks', 'activities', 'messages', 'files', 'timesheets', 'hr_users',
       'hr-dashboard', 'hr-recruitment', 'hr-employees', 'hr-interns',
       'hr-onboarding', 'hr-attendance', 'hr-leave', 'hr-performance',
       'hr-progress', 'hr-reports',
@@ -47,10 +47,10 @@ export const ROLE_PERMISSIONS: Record<'super_admin' | 'admin' | 'hr' | 'user', P
   },
   user: {
     modules: [
-      'home', 'projects', 'tasks', 'activities', 'calendar', 'timesheets',
+      'home', 'daily-logs', 'projects', 'tasks', 'activities', 'calendar', 'timesheets',
       'messages', 'files', 'notifications', 'search',
     ],
-    canWrite: ['tasks', 'activities', 'messages', 'files', 'timesheets'],
+    canWrite: ['daily-logs', 'tasks', 'activities', 'messages', 'files', 'timesheets'],
     hiddenFields: {
       deals: ['value'],
       finance: ['*'],
@@ -62,7 +62,7 @@ export const ROLE_PERMISSIONS: Record<'super_admin' | 'admin' | 'hr' | 'user', P
 
 type UserLike = Partial<Pick<
   User,
-  'email' | 'is_admin' | 'role' | 'role_name' | 'designation' | 'modules' | 'effective_modules' | 'effective_permissions'
+  'email' | 'is_admin' | 'role' | 'role_name' | 'display_role' | 'designation' | 'modules' | 'effective_modules' | 'effective_permissions'
 >> | null;
 
 const HR_ROLE_SLUGS = new Set(['hr', 'hr_manager', 'hr_executive']);
@@ -94,6 +94,9 @@ export function getRoleDisplayLabel(user: UserLike): string {
   if (!user) return 'Member';
   if (user.designation && user.designation.trim().length > 0) {
     return user.designation.trim();
+  }
+  if (user.display_role && user.display_role.trim().length > 0) {
+    return user.display_role.trim();
   }
   if (user.role_name && user.role_name.trim().length > 0) {
     return user.role_name.trim();

@@ -16,6 +16,7 @@ from app.schemas.phase12 import (
     DiscoveryRequest
 )
 from app.api import deps
+from app.core.config import settings
 from app.core.providers import discover_businesses, extract_website_text, generate_research, send_email, is_safe_url
 
 router = APIRouter()
@@ -213,8 +214,8 @@ def send_outreach_draft(draft_id: int, db: Session = Depends(get_db), current_us
     if draft.status != "approved":
         raise HTTPException(status_code=400, detail="Draft must be approved before sending")
         
-    provider_key = os.getenv("ACQUISITION_EMAIL_API_KEY")
-    if not provider_key:
+    provider_key = os.getenv("ACQUISITION_EMAIL_API_KEY") or settings.EMAIL_API_KEY
+    if not settings.smtp_configured and not provider_key:
         raise HTTPException(status_code=503, detail="provider_not_configured: Email provider not configured.")
         
     # Check duplicate send
@@ -244,5 +245,10 @@ def get_config_status(current_user: User = Depends(deps.get_current_admin)):
     return {
         "discovery_api_configured": bool(os.getenv("ACQUISITION_DISCOVERY_API_KEY")),
         "ai_api_configured": bool(os.getenv("ACQUISITION_AI_API_KEY")),
-        "email_api_configured": bool(os.getenv("ACQUISITION_EMAIL_API_KEY"))
+        "email_api_configured": bool(
+            settings.smtp_configured
+            or os.getenv("ACQUISITION_EMAIL_API_KEY")
+            or settings.EMAIL_API_KEY
+        ),
+        "smtp_configured": settings.smtp_configured,
     }

@@ -34,6 +34,7 @@ import {
   TrendingUp,
   FileBarChart2,
   LayoutDashboard,
+  GitCommitHorizontal,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -52,6 +53,7 @@ export interface ModuleRegistryItem {
 
 export const MODULE_REGISTRY: ModuleRegistryItem[] = [
   { id: 'home', label: 'Pulse', path: '/', group: 'WORKSPACE', icon: Home, shortcut: 'G H', showInNav: true, keywords: 'dashboard home pulse focus' },
+  { id: 'daily-logs', label: 'Daily Standup', path: '/daily-standup', group: 'WORKSPACE', icon: GitCommitHorizontal, showInNav: true, keywords: 'daily log standup github commits verification' },
   { id: 'client-portal', label: 'Client Portal', path: '/portal', group: 'WORKSPACE', icon: Globe, showInNav: true, keywords: 'portal client view' },
   { id: 'calendar', label: 'Calendar', path: '/calendar', group: 'WORKSPACE', icon: Calendar, showInNav: true, keywords: 'meetings schedule deadlines' },
   { id: 'timesheets', label: 'Timesheets', path: '/timesheets', group: 'WORKSPACE', icon: Clock, showInNav: true, keywords: 'time tracking hours billable log' },

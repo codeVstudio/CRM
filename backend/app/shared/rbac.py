@@ -26,14 +26,14 @@ ROLE_MATRIX: dict[str, dict[str, list[str]]] = {
     },
     "hr": {
         "modules": [
-            "home", "tasks", "activities", "calendar",
+            "home", "daily-logs", "tasks", "activities", "calendar", "timesheets",
             "messages", "files", "notifications", "search",
             "hr-dashboard", "hr-recruitment", "hr-employees", "hr-interns",
             "hr-onboarding", "hr-attendance", "hr-leave", "hr-performance",
             "hr-progress", "hr-reports",
         ],
         "write": [
-            "tasks", "activities", "messages", "files", "hr_users",
+            "daily-logs", "tasks", "activities", "messages", "files", "timesheets", "hr_users",
             "hr-dashboard", "hr-recruitment", "hr-employees", "hr-interns",
             "hr-onboarding", "hr-attendance", "hr-leave", "hr-performance",
             "hr-progress", "hr-reports",
@@ -45,10 +45,10 @@ ROLE_MATRIX: dict[str, dict[str, list[str]]] = {
     },
     "user": {
         "modules": [
-            "home", "projects", "tasks", "activities", "calendar",
+            "home", "daily-logs", "projects", "tasks", "activities", "calendar", "timesheets",
             "messages", "files", "notifications", "search",
         ],
-        "write": ["tasks", "activities", "messages", "files"],
+        "write": ["daily-logs", "tasks", "activities", "messages", "files", "timesheets"],
         "hidden_fields": [
             "internal_cost", "margin", "expenses", "value",
             "subtotal", "tax_amount", "total_amount", "tax_id",
@@ -195,6 +195,7 @@ def serialize_user(db: Session, user: User) -> dict[str, Any]:
         "role": user.role,
         "role_id": access["role_id"],
         "role_name": access["role_name"],
+        "display_role": designation or access["role_name"],
         "designation": designation,
         "department": department,
         "hierarchy_level": access["hierarchy_level"],

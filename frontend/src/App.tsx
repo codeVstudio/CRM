@@ -37,6 +37,7 @@ const HrSectionPage = lazy(() => import('@/features/hr').then((m) => ({ default:
 const HrUsersPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrUsersPage })));
 const SettingsV2Page = lazy(() => import('@/features/settings').then((m) => ({ default: m.SettingsV2Page })));
 const AiAssistPage = lazy(() => import('@/features/ai-assist').then((m) => ({ default: m.AiAssistPage })));
+const DailyStandupPage = lazy(() => import('@/features/daily-logs').then((m) => ({ default: m.DailyStandupPage })));
 
 // Existing detail/collaboration pages preserved cleanly
 const ProjectDetails = lazy(() => import('./pages/ProjectDetails').then((m) => ({ default: m.ProjectDetails })));
@@ -63,6 +64,7 @@ function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ForgotPasswordPage />} />
           <Route path="/public/lead-form" element={<PublicLeadFormPage />} />
           <Route path="/public/brief/:token" element={<PublicBriefPage />} />
           <Route path="/public/proposal/:token" element={<PublicProposalPage />} />
@@ -74,6 +76,7 @@ function App() {
           {/* Authenticated Workspace */}
           <Route element={<ProtectedRoute />}>
             <Route path="/" element={<PulseHomePage />} />
+            <Route path="/daily-standup" element={<ModuleGuard moduleId="daily-logs"><DailyStandupPage /></ModuleGuard>} />
             <Route path="/profile" element={<MyProfilePage />} />
             <Route path="/portal" element={<ModuleGuard moduleId="client-portal"><ClientPortalPage /></ModuleGuard>} />
             <Route path="/company-profile" element={<ModuleGuard moduleId="companies"><CompanyProfile /></ModuleGuard>} />

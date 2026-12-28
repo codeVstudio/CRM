@@ -5,7 +5,7 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 from jose import JWTError
 from app.db.database import get_db
-from app.db.models import User, RefreshToken
+from app.db.models import User, RefreshToken, HrProfile
 from app.schemas.user import UserCreate, UserResponse, Token
 from app.core import security
 from app.core.config import settings
@@ -183,14 +183,35 @@ def logout(payload: RefreshRequest, db: Session = Depends(get_db)):
 
 @router.post("/forgot-password")
 def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == req.email.lower()).first()
-    if not user:
-        return {"message": "If an account exists, a reset link has been generated."}
+    user = db.query(User).filter(User.email == req.email.lower().strip()).first()
+    if not user or user.status in ("suspended", "deactivated"):
+        raise HTTPException(
+            status_code=404,
+            detail="No active CRM account found with this email address.",
+        )
     token = security.generate_reset_token()
     user.reset_token = token
     user.reset_token_expires = datetime.now(timezone.utc) + timedelta(minutes=30)
     db.commit()
-    resp = {"message": "If an account exists, a reset link has been generated."}
+
+    if settings.smtp_configured:
+        from app.core.providers import send_email
+        reset_link = f"https://crm.codevstudio.in/reset-password?token={token}"
+        try:
+            send_email(
+                to_email=user.email,
+                subject="Reset your codeVstudio CRM password",
+                content=(
+                    f"Hi {user.name},\n\n"
+                    f"Use the link below to reset your codeVstudio CRM password (expires in 30 minutes):\n\n"
+                    f"{reset_link}\n\n"
+                    f"If you did not request this, you can safely ignore this email."
+                ),
+            )
+        except Exception:
+            pass
+
+    resp = {"message": "Password reset link sent to your email."}
     if not settings.is_production:
         resp["dev_reset_token"] = token
     return resp

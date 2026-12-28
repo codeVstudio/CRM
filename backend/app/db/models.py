@@ -42,6 +42,7 @@ class User(Base):
     modules = Column(JSON, default=list, nullable=False) # legacy module list preserved for backward compatibility
     phone = Column(String, nullable=True)
     avatar_url = Column(String, nullable=True)
+    github_username = Column(String, nullable=True)
     capacity_hours_per_week = Column(Integer, default=40, nullable=False)
     hourly_rate = Column(Integer, default=2500, nullable=False)
     two_factor_enabled = Column(Boolean, default=False, nullable=False)
@@ -784,6 +785,7 @@ class HrProfile(Base):
     phone = Column(String, nullable=True)
     department = Column(String, nullable=True)
     designation = Column(String, nullable=True)
+    github_username = Column(String, nullable=True)
     status = Column(String, default="active", nullable=False)  # active, onboarding, completed, inactive
     mentor_name = Column(String, nullable=True)
     assigned_project = Column(String, nullable=True)
@@ -932,3 +934,25 @@ class UserPermissionOverride(Base):
     effect = Column(String, nullable=False)  # "allow" or "deny"
 
     permission = relationship("Permission")
+
+
+# ==============================================================================
+# DAILY WORK LOGS & GITHUB VERIFICATION
+# ==============================================================================
+
+class DailyWorkLog(Base):
+    __tablename__ = "daily_work_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    log_date = Column(String, nullable=False, index=True)  # YYYY-MM-DD
+    summary_today = Column(String, nullable=False)
+    blockers = Column(String, nullable=True)
+    plan_tomorrow = Column(String, nullable=True)
+    github_commits_count = Column(Integer, default=0, nullable=False)
+    github_commits_json = Column(JSON, default=list, nullable=False)
+    github_repo = Column(String, nullable=True)
+    is_commit_verified = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    user = relationship("User", foreign_keys=[user_id])

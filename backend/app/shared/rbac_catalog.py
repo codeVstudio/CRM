@@ -22,6 +22,7 @@ SENSITIVE_ACTIONS = {"delete", "approve", "reject", "export", "manage_settings",
 MODULES_CATALOG: list[dict[str, Any]] = [
     # WORKSPACE
     {"key": "home", "label": "Dashboard / Pulse", "group": "WORKSPACE", "actions": ["view"]},
+    {"key": "daily-logs", "label": "Daily Standup", "group": "WORKSPACE", "actions": ["view", "create"]},
     {"key": "client-portal", "label": "Client Portal", "group": "WORKSPACE", "actions": ["view", "approve", "edit"]},
     {"key": "calendar", "label": "Calendar", "group": "WORKSPACE", "actions": ["view", "create", "edit", "delete"]},
     {"key": "timesheets", "label": "Timesheets", "group": "WORKSPACE", "actions": ["view", "create", "edit", "delete", "export", "view_sensitive"]},
@@ -90,7 +91,7 @@ _HR_MODULES = [
     "hr-progress", "hr-reports",
 ]
 
-_BASE_WORKSPACE = ["home", "tasks", "activities", "calendar", "timesheets", "messages", "files", "notifications"]
+_BASE_WORKSPACE = ["home", "daily-logs", "tasks", "activities", "calendar", "timesheets", "messages", "files", "notifications"]
 
 
 def _expand(modules: list[str], actions: set[str] | None = None) -> list[str]:
@@ -137,6 +138,7 @@ DEFAULT_ROLES: list[dict[str, Any]] = [
         "is_system": True,
         "permissions": (
             _expand(["home", "calendar", "notifications"], {"view"})
+            + _expand(["daily-logs"], {"view", "create"})
             + _expand(["tasks", "activities", "messages", "files", "timesheets"], {"view", "create", "edit"})
             + _expand(_HR_MODULES)
         ),
@@ -149,6 +151,7 @@ DEFAULT_ROLES: list[dict[str, Any]] = [
         "is_system": True,
         "permissions": (
             _expand(["home", "calendar", "notifications"], {"view"})
+            + _expand(["daily-logs"], {"view", "create"})
             + _expand(["tasks", "activities", "messages", "files", "timesheets"], {"view", "create", "edit"})
             + _expand(_HR_MODULES, {"view", "create", "edit"})
         ),
@@ -161,6 +164,7 @@ DEFAULT_ROLES: list[dict[str, Any]] = [
         "is_system": True,
         "permissions": (
             _expand(["home", "calendar", "notifications", "briefs"], {"view"})
+            + _expand(["daily-logs"], {"view", "create"})
             + _expand(["projects"], {"view", "edit"})
             + _expand(["tasks", "activities", "messages", "files", "timesheets"], {"view", "create", "edit"})
         ),
@@ -173,6 +177,7 @@ DEFAULT_ROLES: list[dict[str, Any]] = [
         "is_system": True,
         "permissions": (
             _expand(["home", "calendar", "notifications", "projects"], {"view"})
+            + _expand(["daily-logs"], {"view", "create"})
             + _expand(["tasks", "activities", "messages", "files", "timesheets"], {"view", "create", "edit"})
         ),
     },
@@ -184,6 +189,7 @@ DEFAULT_ROLES: list[dict[str, Any]] = [
         "is_system": True,
         "permissions": (
             _expand(["home", "calendar", "notifications", "projects"], {"view"})
+            + _expand(["daily-logs"], {"view", "create"})
             + _expand(["tasks", "activities", "messages", "files", "timesheets"], {"view", "create", "edit"})
         ),
     },
@@ -195,6 +201,7 @@ DEFAULT_ROLES: list[dict[str, Any]] = [
         "is_system": True,
         "permissions": (
             _expand(["home", "calendar", "notifications", "projects", "files"], {"view"})
+            + _expand(["daily-logs"], {"view", "create"})
             + _expand(["tasks", "activities", "messages", "timesheets"], {"view", "create", "edit"})
         ),
     },

@@ -7,7 +7,7 @@ from app.db.database import get_db
 from app.db.models import Activity, Task, Deal, User
 from app.api import deps
 from app.shared.audit import record_audit_log
-from app.shared.rbac import require_permission
+from app.shared.rbac import require_permission, resolve_user_role
 
 router = APIRouter()
 
@@ -109,9 +109,14 @@ def list_tasks_v2(
     status: Optional[str] = None,
     priority: Optional[str] = None,
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("tasks.view")),
+    current_user: User = Depends(require_permission("tasks.view")),
 ):
     q = db.query(Task)
+    if resolve_user_role(current_user) == "user":
+        q = q.filter(
+            (Task.assigned_user_id == current_user.id)
+            | (Task.creator_id == current_user.id)
+        )
     if status:
         q = q.filter(Task.status == status)
     if priority:

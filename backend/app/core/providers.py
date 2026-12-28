@@ -1,11 +1,16 @@
 import os
 import re
+import smtplib
 import socket
+import ssl
 import ipaddress
+from email.message import EmailMessage
+from email.utils import make_msgid
 import httpx
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
+from app.core.config import settings
 
 def is_safe_url(url: str) -> bool:
     try:
@@ -110,18 +115,48 @@ def generate_research(business_name: str, industry: str, website_text: str, api_
         content = json.loads(data["choices"][0]["message"]["content"])
         return content
 
-def send_email(to_email: str, subject: str, content: str, api_key: str) -> str:
-    # Example using Resend API
+def send_email(to_email: str, subject: str, content: str, api_key: Optional[str] = None) -> str:
+    if settings.smtp_configured:
+        msg = EmailMessage()
+        msg["From"] = f"{settings.SMTP_FROM_NAME} <{settings.SMTP_USER}>"
+        msg["To"] = to_email
+        msg["Subject"] = subject
+        msg_id = make_msgid(domain=(settings.SMTP_USER or "codevstudio.in").split("@")[-1])
+        msg["Message-ID"] = msg_id
+        msg.set_content(content)
+
+        context = ssl.create_default_context()
+        if settings.SMTP_USE_SSL:
+            with smtplib.SMTP_SSL(
+                settings.SMTP_HOST,
+                settings.SMTP_PORT,
+                timeout=15,
+                context=context,
+            ) as server:
+                server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
+                server.starttls(context=context)
+                server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+                server.send_message(msg)
+        return msg_id
+
+    if not api_key:
+        raise ValueError("Email provider is not configured (set SMTP_* or EMAIL_API_KEY).")
+
+    # Resend HTTP API fallback (used only when SMTP_HOST is not configured)
+    from_addr = settings.EMAIL_FROM or "Acquisition <onboarding@resend.dev>"
     with httpx.Client(timeout=10.0) as client:
         resp = client.post(
             "https://api.resend.com/emails",
             headers={"Authorization": f"Bearer {api_key}"},
             json={
-                "from": "Acquisition <onboarding@resend.dev>",
+                "from": from_addr,
                 "to": [to_email],
                 "subject": subject,
-                "text": content
-            }
+                "text": content,
+            },
         )
         resp.raise_for_status()
         data = resp.json()
