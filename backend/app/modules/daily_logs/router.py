@@ -111,62 +111,37 @@ def _fetch_repo_commits_for_date(repo: str, github_username: str, target_date: s
 def list_github_repos(
     _: User = Depends(deps.get_current_active_user),
 ):
+    org = (settings.GITHUB_ORG or "codeVstudio").strip()
+    if not org:
+        return []
+
+    headers = _github_headers()
     results: list[dict] = []
     seen: set[str] = set()
 
-    def _add_public_repo(repo_obj: dict) -> None:
-        if repo_obj.get("private", False):
-            return
-        cleaned = str(repo_obj.get("full_name") or "").strip()
-        if not cleaned:
-            return
-        key = cleaned.lower()
-        if key in seen:
-            return
-        seen.add(key)
-        results.append({"full_name": cleaned, "private": False})
-
-    headers = _github_headers()
-    org = (settings.GITHUB_ORG or "").strip()
-    token = (settings.GITHUB_TOKEN or "").strip()
-
-    with httpx.Client(timeout=12.0) as client:
-        if org:
-            try:
-                resp = client.get(
-                    f"https://api.github.com/orgs/{org}/repos",
-                    headers=headers,
-                    params={"type": "public", "per_page": 100, "sort": "updated"},
-                )
-                resp.raise_for_status()
-                org_repos = resp.json()
-                if isinstance(org_repos, list):
-                    for r in org_repos:
-                        if isinstance(r, dict):
-                            _add_public_repo(r)
-            except Exception:
-                pass
-
-        if token:
-            try:
-                resp = client.get(
-                    "https://api.github.com/user/repos",
-                    headers=headers,
-                    params={
-                        "type": "public",
-                        "per_page": 100,
-                        "sort": "updated",
-                        "affiliation": "owner,collaborator,organization_member",
-                    },
-                )
-                resp.raise_for_status()
-                user_repos = resp.json()
-                if isinstance(user_repos, list):
-                    for r in user_repos:
-                        if isinstance(r, dict):
-                            _add_public_repo(r)
-            except Exception:
-                pass
+    try:
+        with httpx.Client(timeout=12.0) as client:
+            resp = client.get(
+                f"https://api.github.com/orgs/{org}/repos",
+                headers=headers,
+                params={"type": "public", "per_page": 100, "sort": "updated"},
+            )
+            resp.raise_for_status()
+            org_repos = resp.json()
+            if isinstance(org_repos, list):
+                for r in org_repos:
+                    if not isinstance(r, dict) or r.get("private", False):
+                        continue
+                    cleaned = str(r.get("full_name") or "").strip()
+                    if not cleaned:
+                        continue
+                    key = cleaned.lower()
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    results.append({"full_name": cleaned, "private": False})
+    except Exception:
+        return []
 
     return results
 
