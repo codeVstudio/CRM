@@ -7,7 +7,7 @@ export function NotFound() {
   return (
     <div className="relative min-h-screen flex items-center justify-center p-4">
       <Wallpaper />
-      <div className="w-full max-w-md cv-glass-strong rounded-3xl p-8 text-center space-y-5">
+      <div className="relative z-10 w-full max-w-md cv-glass-strong rounded-3xl p-8 text-center space-y-5">
         <div className="flex justify-center">
           <Logo variant="full" size="md" />
         </div>

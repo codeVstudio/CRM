@@ -35,7 +35,7 @@ export function PublicProposalPage() {
   return (
     <div className="relative min-h-screen flex items-center justify-center p-4">
       <Wallpaper />
-      <div className="w-full max-w-2xl cv-glass-strong rounded-3xl p-8 space-y-6">
+      <div className="relative z-10 w-full max-w-2xl cv-glass-strong rounded-3xl p-8 space-y-6">
         <div className="flex items-center justify-between">
           <Logo variant="full" size="md" />
           {data && <StatusBadge status={data.status} />}

@@ -5,7 +5,7 @@ export function Wallpaper() {
 
   return (
     <div
-      className="fixed inset-0 -z-10 overflow-hidden pointer-events-none select-none"
+      className="fixed inset-0 z-0 overflow-hidden pointer-events-none select-none"
       aria-hidden="true"
     >
       {/* Low-res blurred placeholder for instant first paint */}

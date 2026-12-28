@@ -62,18 +62,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="relative flex h-screen overflow-hidden text-cv-text-primary font-sans">
       <Wallpaper />
-      <Sidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
+      <div className="relative z-10 flex flex-1 min-w-0 h-full overflow-hidden">
+        <Sidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
 
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <Header
-          setMobileOpen={setMobileOpen}
-          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-          onOpenShortcuts={() => setShortcutsOpen(true)}
-        />
+        <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+          <Header
+            setMobileOpen={setMobileOpen}
+            onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
+          />
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          <div className="max-w-7xl mx-auto space-y-6">{children}</div>
-        </main>
+          <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+            <div className="max-w-7xl mx-auto space-y-6">{children}</div>
+          </main>
+        </div>
       </div>
 
       <CommandPalette open={commandPaletteOpen} onClose={() => setCommandPaletteOpen(false)} />

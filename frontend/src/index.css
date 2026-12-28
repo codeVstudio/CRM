@@ -41,11 +41,14 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-html,
+html {
+  background-color: var(--cv-bg);
+}
+
 body {
   margin: 0;
   font-family: var(--font-sans);
-  background-color: var(--cv-bg);
+  background-color: transparent;
   color: var(--cv-text-primary);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;

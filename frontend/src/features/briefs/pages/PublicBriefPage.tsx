@@ -40,7 +40,7 @@ export function PublicBriefPage() {
   return (
     <div className="relative min-h-screen flex items-center justify-center p-4">
       <Wallpaper />
-      <div className="w-full max-w-xl cv-glass-strong rounded-3xl p-8 space-y-6">
+      <div className="relative z-10 w-full max-w-xl cv-glass-strong rounded-3xl p-8 space-y-6">
         <Logo variant="full" size="md" />
         {submitted ? (
           <div className="py-8 text-center space-y-2">
