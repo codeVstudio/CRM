@@ -28,13 +28,7 @@ interface UiState {
 function applyDim(dim: number) {
   if (typeof document === 'undefined') return;
   const clamped = Math.min(100, Math.max(0, dim));
-  const isDark = document.documentElement.classList.contains('dark');
-  // Keep dark mode readable even if user saved a lighter dim value for light mode
-  if (isDark && clamped < 84) {
-    document.documentElement.style.removeProperty('--wallpaper-dim');
-  } else {
-    document.documentElement.style.setProperty('--wallpaper-dim', (clamped / 100).toFixed(2));
-  }
+  document.documentElement.style.setProperty('--wallpaper-dim', (clamped / 100).toFixed(2));
   localStorage.setItem('codevstudio-wallpaper-dim', String(clamped));
 }
 
@@ -65,8 +59,11 @@ function applyAccent(color: string) {
 
 const storedDim =
   typeof window !== 'undefined'
-    ? Number(localStorage.getItem('codevstudio-wallpaper-dim') || '82')
-    : 82;
+    ? (() => {
+        const raw = localStorage.getItem('codevstudio-wallpaper-dim');
+        return raw !== null && !Number.isNaN(Number(raw)) ? Number(raw) : 35;
+      })()
+    : 35;
 const storedAccent =
   typeof window !== 'undefined'
     ? localStorage.getItem('codevstudio-accent') || '#0066FF'
