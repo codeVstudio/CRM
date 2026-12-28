@@ -6,7 +6,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.db.database import get_db
 from app.db.models import User, ApiKey, AuditLog, Company, Deal, Lead, Project, Invoice
-from app.shared.rbac import require_super_admin, assert_can_manage_user, ROLE_MATRIX, VALID_ROLES
+from app.shared.rbac import require_super_admin, require_admin_or_super_admin, assert_can_manage_user, ROLE_MATRIX, VALID_ROLES
+from app.shared.rbac_catalog import ensure_rbac_seeded
 from app.shared.audit import record_audit_log
 
 router = APIRouter()
@@ -33,24 +34,28 @@ def update_user_role(
     user_id: int,
     payload: RoleUpdatePayload,
     db: Session = Depends(get_db),
-    admin: User = Depends(require_super_admin),
+    admin: User = Depends(require_admin_or_super_admin),
 ):
-    if payload.role not in VALID_ROLES:
-        raise HTTPException(status_code=400, detail=f"Invalid role: {payload.role}. Must be one of {sorted(VALID_ROLES)}.")
+    roles_by_slug = ensure_rbac_seeded(db)
+    role_obj = roles_by_slug.get(payload.role.strip().lower())
+    if not role_obj:
+        raise HTTPException(status_code=400, detail=f"Invalid role: {payload.role}.")
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     assert_can_manage_user(
         admin,
         user,
-        new_role=payload.role,
+        new_role=role_obj.slug,
         new_is_admin=payload.is_admin,
     )
-    user.role = payload.role
+    user.role = role_obj.slug
+    user.role_id = role_obj.id
+    user.permissions_version = (user.permissions_version or 1) + 1
     if payload.is_admin is not None:
         user.is_admin = payload.is_admin
     else:
-        user.is_admin = payload.role == "super_admin"
+        user.is_admin = role_obj.slug == "super_admin"
     if payload.capacity_hours_per_week is not None:
         user.capacity_hours_per_week = payload.capacity_hours_per_week
     if payload.hourly_rate is not None:
@@ -61,10 +66,10 @@ def update_user_role(
         action="update_role",
         entity_type="user",
         entity_id=user.id,
-        details={"role": user.role, "is_admin": user.is_admin},
+        details={"role": user.role, "role_name": role_obj.name, "is_admin": user.is_admin},
     )
     db.commit()
-    return {"id": user.id, "role": user.role, "is_admin": user.is_admin}
+    return {"id": user.id, "role": user.role, "role_id": role_obj.id, "role_name": role_obj.name, "is_admin": user.is_admin}
 
 
 @router.get("/audit-logs")

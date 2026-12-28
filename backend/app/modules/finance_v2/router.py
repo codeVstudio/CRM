@@ -8,7 +8,7 @@ from app.db.database import get_db
 from app.db.models import Invoice, Payment, Retainer, Expense, Company, User
 from app.api import deps
 from app.shared.audit import record_audit_log
-from app.shared.rbac import require_module_write, resolve_user_role
+from app.shared.rbac import require_module_write, resolve_user_role, has_permission
 
 router = APIRouter()
 
@@ -75,7 +75,7 @@ def _next_invoice_number(db: Session) -> str:
 @router.get("/summary")
 def finance_summary(db: Session = Depends(get_db), current_user: User = Depends(deps.get_current_active_user)):
     role = resolve_user_role(current_user)
-    if role != "super_admin":
+    if role != "super_admin" and not has_permission(db, current_user, "finance.view"):
         raise HTTPException(status_code=403, detail=f"Role '{role}' cannot access financial summaries.")
 
     invoices = db.query(Invoice).all()
@@ -103,10 +103,11 @@ def finance_summary(db: Session = Depends(get_db), current_user: User = Depends(
 @router.get("/invoices")
 def list_invoices_v2(db: Session = Depends(get_db), current_user: User = Depends(deps.get_current_active_user)):
     role = resolve_user_role(current_user)
-    if role == "hr":
+    can_view_all = role == "super_admin" or has_permission(db, current_user, "finance.view")
+    if role == "hr" and not can_view_all:
         raise HTTPException(status_code=403, detail="Role 'hr' cannot access invoices.")
     q = db.query(Invoice)
-    if role == "user":
+    if not can_view_all:
         if not current_user.company_id:
             return []
         q = q.filter(Invoice.company_id == current_user.company_id)
@@ -189,9 +190,10 @@ def record_invoice_payment(
 @router.get("/retainers")
 def list_retainers(db: Session = Depends(get_db), current_user: User = Depends(deps.get_current_active_user)):
     role = resolve_user_role(current_user)
-    if role == "hr":
+    can_view_all = role == "super_admin" or has_permission(db, current_user, "finance.view")
+    if role == "hr" and not can_view_all:
         raise HTTPException(status_code=403, detail="Role 'hr' cannot access retainers.")
-    if role == "user":
+    if not can_view_all:
         if not current_user.company_id:
             return []
         return db.query(Retainer).filter(Retainer.company_id == current_user.company_id).order_by(Retainer.created_at.desc()).all()
@@ -216,7 +218,7 @@ def create_retainer(
 @router.get("/expenses")
 def list_expenses(db: Session = Depends(get_db), current_user: User = Depends(deps.get_current_active_user)):
     role = resolve_user_role(current_user)
-    if role != "super_admin":
+    if role != "super_admin" and not has_permission(db, current_user, "finance.view"):
         raise HTTPException(status_code=403, detail=f"Role '{role}' cannot access expenses.")
     return db.query(Expense).order_by(Expense.incurred_at.desc()).all()
 

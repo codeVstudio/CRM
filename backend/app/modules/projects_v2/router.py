@@ -7,6 +7,7 @@ from app.db.database import get_db
 from app.db.models import Project, Milestone, TimeEntry, Company, User
 from app.api import deps
 from app.shared.audit import record_audit_log
+from app.shared.rbac import require_permission
 
 router = APIRouter()
 
@@ -19,7 +20,7 @@ class TimeEntryPayload(BaseModel):
 
 
 @router.get("")
-def list_projects_v2(db: Session = Depends(get_db), _: User = Depends(deps.get_current_active_user)):
+def list_projects_v2(db: Session = Depends(get_db), _: User = Depends(require_permission("projects.view"))):
     rows = db.query(Project).order_by(Project.created_at.desc()).all()
     out = []
     for p in rows:
@@ -45,7 +46,7 @@ def list_projects_v2(db: Session = Depends(get_db), _: User = Depends(deps.get_c
 
 
 @router.get("/{project_id}/time")
-def list_project_time(project_id: int, db: Session = Depends(get_db), _: User = Depends(deps.get_current_active_user)):
+def list_project_time(project_id: int, db: Session = Depends(get_db), _: User = Depends(require_permission("projects.view"))):
     entries = db.query(TimeEntry).filter(TimeEntry.project_id == project_id).order_by(TimeEntry.logged_date.desc()).all()
     out = []
     for e in entries:
@@ -69,7 +70,7 @@ def log_project_time(
     project_id: int,
     payload: TimeEntryPayload,
     db: Session = Depends(get_db),
-    user: User = Depends(deps.get_current_active_user),
+    user: User = Depends(require_permission("projects.edit")),
 ):
     proj = db.query(Project).filter(Project.id == project_id).first()
     if not proj:
@@ -97,7 +98,7 @@ def log_project_time(
 def approve_milestone(
     milestone_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(deps.get_current_active_user),
+    user: User = Depends(require_permission("projects.approve")),
 ):
     ms = db.query(Milestone).filter(Milestone.id == milestone_id).first()
     if not ms:

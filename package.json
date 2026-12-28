@@ -1,15 +1,20 @@
 {
-  "name": "frontend",
+  "name": "codevstudio-crm",
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "workspaces": [
+    "frontend"
+  ],
   "scripts": {
     "start": "node scripts/dev.mjs",
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "oxlint",
-    "test": "vitest run",
-    "preview": "vite preview"
+    "dev": "node scripts/dev.mjs",
+    "dev:frontend": "npm --workspace=frontend run dev",
+    "dev:backend": "node scripts/dev.mjs --backend-only",
+    "build": "npm --workspace=frontend run build",
+    "lint": "npm --workspace=frontend run lint",
+    "test": "npm --workspace=frontend run test",
+    "preview": "npm --workspace=frontend run preview"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

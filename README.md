@@ -12,7 +12,7 @@ Unified agency CRM and delivery platform for **codeVstudio** (`Lead → Project 
 
 ## Setup (Windows PowerShell)
 
-### 1. Backend
+### 1. One-Time Backend Setup
 ```powershell
 cd backend
 python -m venv .venv
@@ -22,20 +22,31 @@ Copy-Item .env.example .env
 ```
 Edit `backend/.env` if using PostgreSQL, or leave `DATABASE_URL=sqlite:///./codevstudio.db` for local quickstart.
 
-Run migrations and seed demo data:
+Run migrations and seed initial data:
 ```powershell
 alembic upgrade head
 python -m app.seed
-uvicorn app.main:app --reload --port 8000
+cd ..
 ```
 
-### 2. Frontend
+### 2. Install Frontend Dependencies (One-Time)
 From the repository root:
 ```powershell
 npm install
+```
+
+### 3. Start Frontend + Backend Together
+From the repository root (`C:\Users\Mohamed Affan\OneDrive\Desktop\CRM`):
+```powershell
 npm run dev
 ```
-Open `http://localhost:5173`.
+This starts both servers in one terminal (press `Ctrl + C` to stop both):
+- **Frontend:** `http://localhost:5173`
+- **Backend API:** `http://localhost:8000` (health check: `http://localhost:8000/health`)
+
+Optional single-service commands (from the repository root):
+- `npm run dev:frontend` — Vite frontend only
+- `npm run dev:backend` — FastAPI backend only
 
 ---
 

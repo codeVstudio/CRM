@@ -26,17 +26,21 @@ def seed_all() -> None:
             ("mirzakareembaig.f@codevstudio.in", "Mirza Kareem Baig F"),
         ]
         for email, name in admins:
-            if not db.query(User).filter(User.email == email).first():
+            existing = db.query(User).filter(User.email == email).first()
+            if not existing:
                 db.add(
                     User(
                         email=email,
                         name=name,
                         hashed_password=pwd,
                         role="super_admin",
+                        designation="Co-Founder",
                         is_admin=True,
                         status="active",
                     )
                 )
+            elif not existing.designation:
+                existing.designation = "Co-Founder"
 
         db.commit()
         print("Seeded admin accounts and pipeline stages.")

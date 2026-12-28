@@ -4,12 +4,15 @@ import path from 'node:path';
 
 const root = process.cwd();
 const isWin = process.platform === 'win32';
+const backendOnly = process.argv.includes('--backend-only');
+
 const venvPython = isWin
   ? path.join(root, 'backend', '.venv', 'Scripts', 'python.exe')
   : path.join(root, 'backend', '.venv', 'bin', 'python');
-const pythonBin = existsSync(venvPython) ? venvPython : 'python';
+const pythonBin = existsSync(venvPython) ? venvPython : isWin ? 'python' : 'python3';
 
 const children = [];
+let shuttingDown = false;
 
 function start(name, cmd, args, cwd, extraEnv = {}) {
   const proc = spawn(cmd, args, {
@@ -29,8 +32,13 @@ function start(name, cmd, args, cwd, extraEnv = {}) {
       if (line) console.error(`[${name}] ${line}`);
     }
   });
+  proc.on('error', (err) => {
+    console.error(`[${name}] failed to start: ${err.message}`);
+  });
   proc.on('exit', (code) => {
-    console.log(`[${name}] exited with code ${code ?? 0}`);
+    if (!shuttingDown) {
+      console.log(`[${name}] exited with code ${code ?? 0}`);
+    }
   });
 
   children.push(proc);
@@ -38,27 +46,40 @@ function start(name, cmd, args, cwd, extraEnv = {}) {
 }
 
 function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
   for (const proc of children) {
-    if (!proc.killed) {
+    if (proc.killed || !proc.pid) continue;
+    if (isWin) {
+      spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });
+    } else {
       proc.kill('SIGINT');
     }
   }
-  process.exit(0);
+  setTimeout(() => process.exit(0), 250);
 }
 
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
-console.log('Starting codeVstudio CRM (backend on :8000, frontend on :5173)...');
+if (backendOnly) {
+  console.log('Starting codeVstudio CRM backend on http://localhost:8000 ...');
+} else {
+  console.log('Starting codeVstudio CRM (backend on http://localhost:8000, frontend on http://localhost:5173)...');
+}
+
 start(
   'backend',
   pythonBin,
   ['-m', 'uvicorn', 'main:app', '--reload', '--port', '8000'],
   path.join(root, 'backend'),
 );
-start(
-  'frontend',
-  isWin ? 'npm.cmd' : 'npm',
-  ['run', 'dev'],
-  root,
-);
+
+if (!backendOnly) {
+  start(
+    'frontend',
+    isWin ? 'npm.cmd' : 'npm',
+    ['run', 'dev:frontend'],
+    root,
+  );
+}

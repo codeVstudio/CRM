@@ -7,7 +7,7 @@ from app.db.database import get_db
 from app.db.models import Deal, Company, PipelineStage, User
 from app.api import deps
 from app.shared.audit import record_audit_log
-from app.shared.rbac import filter_fields_for_role, require_module_write, resolve_user_role
+from app.shared.rbac import filter_fields_for_role, require_module_write, resolve_user_role, has_permission
 
 router = APIRouter()
 
@@ -86,8 +86,8 @@ def list_deals(
     db: Session = Depends(get_db),
     current_user: User = Depends(deps.get_current_active_user),
 ):
-    if resolve_user_role(current_user) != "super_admin":
-        raise HTTPException(status_code=403, detail="Only Super Admin can access sales pipeline.")
+    if resolve_user_role(current_user) != "super_admin" and not has_permission(db, current_user, "deals.view"):
+        raise HTTPException(status_code=403, detail="Missing required permission: 'deals.view'.")
     q = db.query(Deal)
     if stage:
         q = q.filter(Deal.stage == stage)

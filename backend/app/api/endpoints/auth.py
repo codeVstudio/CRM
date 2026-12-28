@@ -11,6 +11,7 @@ from app.core import security
 from app.core.config import settings
 from app.api import deps
 from app.shared.audit import record_audit_log
+from app.shared.rbac import serialize_user
 
 router = APIRouter()
 
@@ -290,5 +291,8 @@ def toggle_2fa(
 
 
 @router.get("/me", response_model=UserResponse)
-def read_users_me(current_user: User = Depends(deps.get_current_user)):
-    return current_user
+def read_users_me(
+    current_user: User = Depends(deps.get_current_user),
+    db: Session = Depends(get_db),
+):
+    return serialize_user(db, current_user)

@@ -6,7 +6,7 @@ from app.db.database import get_db
 from app.db.models import Lead, Company, Contact, Deal, Activity, User
 from app.api import deps
 from app.shared.audit import record_audit_log
-from app.shared.rbac import require_module_write, resolve_user_role
+from app.shared.rbac import require_module_write, resolve_user_role, has_permission
 from app.modules.leads.service import compute_lead_score, pick_round_robin_owner, find_duplicate_lead
 
 router = APIRouter()
@@ -70,8 +70,8 @@ def list_leads(
     db: Session = Depends(get_db),
     current_user: User = Depends(deps.get_current_active_user),
 ):
-    if resolve_user_role(current_user) != "super_admin":
-        raise HTTPException(status_code=403, detail="Only Super Admin can access leads.")
+    if resolve_user_role(current_user) != "super_admin" and not has_permission(db, current_user, "leads.view"):
+        raise HTTPException(status_code=403, detail="Missing required permission: 'leads.view'.")
     q = db.query(Lead)
     if stage:
         q = q.filter(Lead.acquisition_stage == stage)

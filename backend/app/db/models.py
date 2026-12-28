@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, JSON, DateTime, ForeignKey, Float
+from sqlalchemy import Column, Integer, String, Boolean, JSON, DateTime, ForeignKey, Float, UniqueConstraint
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from app.db.database import Base
@@ -34,8 +34,12 @@ class User(Base):
     hashed_password = Column(String, nullable=False)
     status = Column(String, default="registered", nullable=False) # registered, active, suspended, deactivated
     is_admin = Column(Boolean, default=False, nullable=False)
-    role = Column(String, default="user", nullable=False) # super_admin, hr, user
-    modules = Column(JSON, default=list, nullable=False) # list of module names allowed
+    role = Column(String, default="user", nullable=False) # role slug (super_admin, admin, hr, hr_manager, developer, intern, employee, user, or custom)
+    role_id = Column(Integer, ForeignKey("roles.id"), nullable=True, index=True)
+    designation = Column(String, nullable=True)
+    department = Column(String, nullable=True)
+    permissions_version = Column(Integer, default=1, nullable=False)
+    modules = Column(JSON, default=list, nullable=False) # legacy module list preserved for backward compatibility
     phone = Column(String, nullable=True)
     avatar_url = Column(String, nullable=True)
     capacity_hours_per_week = Column(Integer, default=40, nullable=False)
@@ -49,6 +53,7 @@ class User(Base):
     
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
     company = relationship("Company", back_populates="users")
+    role_ref = relationship("Role", back_populates="users", foreign_keys=[role_id])
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
@@ -863,3 +868,67 @@ class HrInternshipProgress(Base):
     review_date = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class Role(Base):
+    __tablename__ = "roles"
+
+    id = Column(Integer, primary_key=True, index=True)
+    slug = Column(String, unique=True, index=True, nullable=False)
+    name = Column(String, nullable=False)
+    description = Column(String, nullable=True)
+    is_system = Column(Boolean, default=False, nullable=False)
+    hierarchy_level = Column(Integer, default=20, nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    users = relationship("User", back_populates="role_ref", foreign_keys="User.role_id")
+    role_permissions = relationship("RolePermission", back_populates="role", cascade="all, delete-orphan")
+
+
+class Permission(Base):
+    __tablename__ = "permissions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    key = Column(String, unique=True, index=True, nullable=False)  # e.g. "hr-employees.view"
+    module_key = Column(String, index=True, nullable=False)
+    action = Column(String, nullable=False)
+    label = Column(String, nullable=False)
+    description = Column(String, nullable=True)
+    is_sensitive = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class RolePermission(Base):
+    __tablename__ = "role_permissions"
+    __table_args__ = (UniqueConstraint("role_id", "permission_id", name="uq_role_permission"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    role_id = Column(Integer, ForeignKey("roles.id", ondelete="CASCADE"), nullable=False, index=True)
+    permission_id = Column(Integer, ForeignKey("permissions.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    role = relationship("Role", back_populates="role_permissions")
+    permission = relationship("Permission")
+
+
+class UserModuleAccess(Base):
+    __tablename__ = "user_module_access"
+    __table_args__ = (UniqueConstraint("user_id", "module_key", name="uq_user_module_access"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    module_key = Column(String, nullable=False, index=True)
+    enabled = Column(Boolean, default=True, nullable=False)
+
+
+class UserPermissionOverride(Base):
+    __tablename__ = "user_permission_overrides"
+    __table_args__ = (UniqueConstraint("user_id", "permission_id", name="uq_user_permission_override"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    permission_id = Column(Integer, ForeignKey("permissions.id", ondelete="CASCADE"), nullable=False, index=True)
+    effect = Column(String, nullable=False)  # "allow" or "deny"
+
+    permission = relationship("Permission")

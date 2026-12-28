@@ -7,6 +7,7 @@ from app.db.database import get_db
 from app.db.models import Activity, Task, Deal, User
 from app.api import deps
 from app.shared.audit import record_audit_log
+from app.shared.rbac import require_permission
 
 router = APIRouter()
 
@@ -42,7 +43,7 @@ def list_activities(
     entity_type: Optional[str] = None,
     entity_id: Optional[int] = None,
     db: Session = Depends(get_db),
-    _: User = Depends(deps.get_current_active_user),
+    _: User = Depends(require_permission("activities.view")),
 ):
     q = db.query(Activity)
     if company_id:
@@ -76,7 +77,7 @@ def list_activities(
 def create_activity(
     payload: ActivityPayload,
     db: Session = Depends(get_db),
-    user: User = Depends(deps.get_current_active_user),
+    user: User = Depends(require_permission("activities.create")),
 ):
     act = Activity(**payload.model_dump(), actor_id=user.id)
     db.add(act)
@@ -108,7 +109,7 @@ def list_tasks_v2(
     status: Optional[str] = None,
     priority: Optional[str] = None,
     db: Session = Depends(get_db),
-    _: User = Depends(deps.get_current_active_user),
+    _: User = Depends(require_permission("tasks.view")),
 ):
     q = db.query(Task)
     if status:
@@ -142,7 +143,7 @@ def list_tasks_v2(
 def create_task_v2(
     payload: TaskPayload,
     db: Session = Depends(get_db),
-    user: User = Depends(deps.get_current_active_user),
+    user: User = Depends(require_permission("tasks.create")),
 ):
     t = Task(**payload.model_dump(), creator_id=user.id)
     db.add(t)
@@ -158,7 +159,7 @@ def update_task_v2(
     task_id: int,
     payload: dict,
     db: Session = Depends(get_db),
-    user: User = Depends(deps.get_current_active_user),
+    user: User = Depends(require_permission("tasks.edit")),
 ):
     t = db.query(Task).filter(Task.id == task_id).first()
     if not t:

@@ -7,6 +7,7 @@ from app.db.models import Company, Contact, User
 from app.api import deps
 from app.shared.audit import record_audit_log
 from app.shared.csv_utils import parse_csv_bytes, build_csv_string
+from app.shared.rbac import require_permission, has_permission
 
 router = APIRouter()
 
@@ -44,7 +45,7 @@ class BulkContactAction(BaseModel):
 def list_companies(
     segment: Optional[str] = None,
     db: Session = Depends(get_db),
-    _: User = Depends(deps.get_current_active_user),
+    _: User = Depends(require_permission("companies.view")),
 ):
     q = db.query(Company)
     if segment:
@@ -56,7 +57,7 @@ def list_companies(
 def create_company(
     payload: CompanyPayload,
     db: Session = Depends(get_db),
-    user: User = Depends(deps.get_current_active_user),
+    user: User = Depends(require_permission("companies.create")),
 ):
     c = Company(**payload.model_dump())
     db.add(c)
@@ -72,7 +73,7 @@ def update_company(
     company_id: int,
     payload: CompanyPayload,
     db: Session = Depends(get_db),
-    user: User = Depends(deps.get_current_active_user),
+    user: User = Depends(require_permission("companies.edit")),
 ):
     c = db.query(Company).filter(Company.id == company_id).first()
     if not c:
@@ -90,7 +91,7 @@ def list_contacts(
     company_id: Optional[int] = None,
     segment: Optional[str] = None,
     db: Session = Depends(get_db),
-    _: User = Depends(deps.get_current_active_user),
+    _: User = Depends(require_permission("contacts.view")),
 ):
     q = db.query(Contact)
     if company_id:
@@ -104,7 +105,7 @@ def list_contacts(
 def create_contact(
     payload: ContactPayload,
     db: Session = Depends(get_db),
-    user: User = Depends(deps.get_current_active_user),
+    user: User = Depends(require_permission("contacts.create")),
 ):
     ct = Contact(**payload.model_dump())
     db.add(ct)
@@ -120,7 +121,7 @@ def update_contact(
     contact_id: int,
     payload: dict[str, Any],
     db: Session = Depends(get_db),
-    user: User = Depends(deps.get_current_active_user),
+    user: User = Depends(require_permission("contacts.edit")),
 ):
     ct = db.query(Contact).filter(Contact.id == contact_id).first()
     if not ct:
@@ -140,6 +141,9 @@ def bulk_contacts(
     db: Session = Depends(get_db),
     user: User = Depends(deps.get_current_active_user),
 ):
+    needed = "contacts.delete" if payload.action == "delete" else "contacts.edit"
+    if not has_permission(db, user, needed):
+        raise HTTPException(status_code=403, detail=f"Missing required permission: '{needed}'.")
     rows = db.query(Contact).filter(Contact.id.in_(payload.ids)).all()
     if payload.action == "delete":
         for r in rows:
@@ -162,7 +166,7 @@ def bulk_contacts(
 async def import_contacts_csv(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    user: User = Depends(deps.get_current_active_user),
+    user: User = Depends(require_permission("contacts.import")),
 ):
     content = await file.read()
     rows = parse_csv_bytes(content)
@@ -191,7 +195,7 @@ async def import_contacts_csv(
 @router.get("/contacts/export-csv")
 def export_contacts_csv(
     db: Session = Depends(get_db),
-    _: User = Depends(deps.get_current_active_user),
+    _: User = Depends(require_permission("contacts.export")),
 ):
     contacts = db.query(Contact).all()
     csv_text = build_csv_string(
