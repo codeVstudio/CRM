@@ -90,55 +90,58 @@ export function CalendarPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Calendar"
-        subtitle={
-          canManage
-            ? 'Meetings, project deadlines, renewals, and Google Calendar integration-ready sync.'
-            : 'View scheduled meetings, deadlines, and upcoming company events (read-only).'
-        }
-        actions={
-          canManage ? (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<RefreshCw size={14} />}
-                onClick={async () => {
-                  try {
-                    const res = await api.post<{ synced_count: number }>('/calendar/sync-google');
-                    pushToast({
-                      title: `Google Calendar stub synced ${res.synced_count} events`,
-                      variant: 'info',
-                    });
-                    void loadData();
-                  } catch (err) {
-                    pushToast({
-                      title: err instanceof Error ? err.message : 'Sync failed',
-                      variant: 'error',
-                    });
-                  }
-                }}
-              >
-                Sync Google Calendar
-              </Button>
-              <Button size="sm" icon={<Plus size={14} />} onClick={() => setCreateOpen(true)}>
-                New Event
-              </Button>
-            </>
-          ) : (
-            <Badge variant="neutral">Read-Only</Badge>
-          )
-        }
-      />
+    <div className="h-[calc(100vh-8.5rem)] flex flex-col gap-3 overflow-hidden">
+      <div className="shrink-0">
+        <PageHeader
+          title="Calendar"
+          subtitle={
+            canManage
+              ? 'Meetings, project deadlines, renewals, and Google Calendar sync.'
+              : 'View scheduled meetings, deadlines, and upcoming company events (read-only).'
+          }
+          actions={
+            canManage ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={<RefreshCw size={14} />}
+                  onClick={async () => {
+                    try {
+                      const res = await api.post<{ synced_count: number }>('/calendar/sync-google');
+                      pushToast({
+                        title: `Google Calendar stub synced ${res.synced_count} events`,
+                        variant: 'info',
+                      });
+                      void loadData();
+                    } catch (err) {
+                      pushToast({
+                        title: err instanceof Error ? err.message : 'Sync failed',
+                        variant: 'error',
+                      });
+                    }
+                  }}
+                >
+                  Sync Google Calendar
+                </Button>
+                <Button size="sm" icon={<Plus size={14} />} onClick={() => setCreateOpen(true)}>
+                  New Event
+                </Button>
+              </>
+            ) : (
+              <Badge variant="neutral">Read-Only</Badge>
+            )
+          }
+        />
+      </div>
 
       {error ? (
         <ErrorState description={error} onRetry={() => void loadData()} />
       ) : loading ? (
-        <div className="cv-card p-10 text-sm text-cv-text-muted">Loading calendar...</div>
+        <div className="cv-card p-10 text-sm text-cv-text-muted flex-1">Loading calendar...</div>
       ) : (
         <CalendarView
+          className="flex-1 min-h-0"
           events={mapped}
           onEventClick={handleOpenEvent}
           onDateClick={canManage ? handleDateClick : undefined}

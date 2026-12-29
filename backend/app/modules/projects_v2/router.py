@@ -2,9 +2,10 @@ from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 from app.db.database import get_db
-from app.db.models import Project, Milestone, TimeEntry, Company, User, Task
+from app.db.models import Project, Milestone, TimeEntry, Company, User, Task, HrProfile
 from app.api import deps
 from app.shared.audit import record_audit_log
 from app.shared.rbac import require_permission, resolve_user_role
@@ -43,7 +44,9 @@ def list_projects_v2(db: Session = Depends(get_db), current_user: User = Depends
             filters.append(Project.company_id == current_user.company_id)
         if task_proj_ids:
             filters.append(Project.id.in_(task_proj_ids))
-        from sqlalchemy import or_
+        hr_prof = db.query(HrProfile).filter(HrProfile.user_id == current_user.id).first()
+        if hr_prof and hr_prof.assigned_project and hr_prof.assigned_project.strip():
+            filters.append(func.lower(Project.name) == hr_prof.assigned_project.strip().lower())
         rows = db.query(Project).filter(or_(*filters)).order_by(Project.created_at.desc()).all()
     else:
         rows = db.query(Project).order_by(Project.created_at.desc()).all()

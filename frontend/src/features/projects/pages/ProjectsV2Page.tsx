@@ -147,12 +147,18 @@ export function ProjectsV2Page() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Projects & Delivery"
-        subtitle="Milestones, time tracking, budget vs. actual cost, health monitoring, and deliverables."
+        title={canEditRepo ? 'Projects & Delivery' : 'My Projects'}
+        subtitle={
+          canEditRepo
+            ? 'Milestones, time tracking, budget vs. actual cost, health monitoring, and deliverables.'
+            : 'Projects assigned to you, linked repositories, milestones, and logged hours.'
+        }
         actions={
-          <Button size="sm" icon={<Plus size={14} />} onClick={() => navigate('/proposals')}>
-            New from Proposal
-          </Button>
+          canEditRepo ? (
+            <Button size="sm" icon={<Plus size={14} />} onClick={() => navigate('/proposals')}>
+              New from Proposal
+            </Button>
+          ) : undefined
         }
       />
 
