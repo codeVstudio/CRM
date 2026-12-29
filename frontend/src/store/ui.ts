@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { useAuthStore } from '@/store/auth';
+import { resolveRole } from '@/lib/permissions';
 
 export interface RecentRecord {
   id: string;
@@ -25,8 +27,18 @@ interface UiState {
   setShortcutsOpen: (open: boolean) => void;
 }
 
+export const USER_DEFAULT_WALLPAPER_DIM = 80;
+
 function applyDim(dim: number) {
   if (typeof document === 'undefined') return;
+  const user = useAuthStore.getState().user;
+  if (user && resolveRole(user) === 'user') {
+    document.documentElement.style.setProperty(
+      '--wallpaper-dim',
+      (USER_DEFAULT_WALLPAPER_DIM / 100).toFixed(2)
+    );
+    return;
+  }
   const clamped = Math.min(100, Math.max(0, dim));
   document.documentElement.style.setProperty('--wallpaper-dim', (clamped / 100).toFixed(2));
   localStorage.setItem('codevstudio-wallpaper-dim', String(clamped));
@@ -105,6 +117,11 @@ export const useUiStore = create<UiState>((set) => ({
       return { sidebarCollapsed: next };
     }),
   setWallpaperDim: (dim) => {
+    const user = useAuthStore.getState().user;
+    if (user && resolveRole(user) === 'user') {
+      applyDim(USER_DEFAULT_WALLPAPER_DIM);
+      return;
+    }
     applyDim(dim);
     set({ wallpaperDim: dim });
   },

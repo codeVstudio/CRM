@@ -2,7 +2,9 @@ import { useEffect, useState, useCallback } from 'react';
 import { Save, Plus } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useThemeStore } from '@/store/theme';
-import { useUiStore } from '@/store/ui';
+import { useUiStore, USER_DEFAULT_WALLPAPER_DIM } from '@/store/ui';
+import { useAuthStore } from '@/store/auth';
+import { resolveRole } from '@/lib/permissions';
 import { GoogleAuthenticatorCard } from '@/features/auth';
 import type { PipelineStage } from '@/types/crm';
 import { PageHeader } from '@/components/layout';
@@ -10,6 +12,8 @@ import { Button, Input, Tabs, Switch, useToastStore } from '@/components/ui';
 
 export function SettingsV2Page() {
   const pushToast = useToastStore((s) => s.push);
+  const currentUser = useAuthStore((s) => s.user);
+  const isSuperAdmin = resolveRole(currentUser) === 'super_admin';
   const { theme, toggleTheme } = useThemeStore();
   const { wallpaperDim, setWallpaperDim, companyName, accentColor, setBranding } = useUiStore();
 
@@ -89,28 +93,42 @@ export function SettingsV2Page() {
             <Switch checked={theme === 'dark'} onChange={toggleTheme} />
           </div>
 
-          <div className="space-y-2">
-            <div className="flex justify-between text-sm">
-              <span className="font-medium text-cv-text-primary">Wallpaper Dim Overlay</span>
-              <span className="font-mono text-cv-primary">{wallpaperDim}%</span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={wallpaperDim}
-              onChange={(e) => setWallpaperDim(Number(e.target.value))}
-              className="w-full accent-[var(--cv-accent)] cursor-pointer"
-            />
-            <p className="text-xs text-cv-text-muted">
-              Controls the frosted dim overlay over the codeVstudio wallpaper (recommended 78–88%).
-            </p>
-          </div>
+          {isSuperAdmin ? (
+            <>
+              <div className="space-y-2">
+                <div className="flex justify-between text-sm">
+                  <span className="font-medium text-cv-text-primary">Wallpaper Dim Overlay</span>
+                  <span className="font-mono text-cv-primary">{wallpaperDim}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={wallpaperDim}
+                  onChange={(e) => setWallpaperDim(Number(e.target.value))}
+                  className="w-full accent-[var(--cv-accent)] cursor-pointer"
+                />
+                <p className="text-xs text-cv-text-muted">
+                  Controls the frosted dim overlay over the codeVstudio wallpaper (0%–100% in both Dark and Light modes).
+                </p>
+              </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input label="Workspace Name" value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} />
-            <Input label="Primary Accent Hex" type="color" value={accentDraft} onChange={(e) => setAccentDraft(e.target.value)} />
-          </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input label="Workspace Name" value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} />
+                <Input label="Primary Accent Hex" type="color" value={accentDraft} onChange={(e) => setAccentDraft(e.target.value)} />
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center justify-between py-2 border-t border-cv-border">
+              <div>
+                <p className="text-sm font-medium text-cv-text-primary">Wallpaper Dim Overlay</p>
+                <p className="text-xs text-cv-text-muted">Managed by Co-Founders for consistent readability.</p>
+              </div>
+              <span className="text-xs font-mono text-cv-primary px-2.5 py-1 rounded-lg bg-cv-primary-light border border-cv-primary-border">
+                {USER_DEFAULT_WALLPAPER_DIM}% (Company Default)
+              </span>
+            </div>
+          )}
         </div>
       )}
 

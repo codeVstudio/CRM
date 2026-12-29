@@ -1,7 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useAuthStore } from '@/store/auth';
+import { useUiStore, USER_DEFAULT_WALLPAPER_DIM } from '@/store/ui';
+import { resolveRole } from '@/lib/permissions';
 
 export function Wallpaper() {
   const [loaded, setLoaded] = useState(false);
+  const user = useAuthStore((s) => s.user);
+  const wallpaperDim = useUiStore((s) => s.wallpaperDim);
+
+  const isStandardUser = Boolean(user && resolveRole(user) === 'user');
+  const effectiveDim = isStandardUser ? USER_DEFAULT_WALLPAPER_DIM : Math.min(100, Math.max(0, wallpaperDim));
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.style.setProperty('--wallpaper-dim', (effectiveDim / 100).toFixed(2));
+  }, [effectiveDim]);
 
   return (
     <div
@@ -24,11 +37,11 @@ export function Wallpaper() {
           loaded ? 'opacity-100' : 'opacity-0'
         }`}
       />
-      {/* Dynamic dimmed lighting overlay controlled by --wallpaper-dim */}
+      {/* Dynamic dimmed lighting overlay controlled by role & --wallpaper-dim */}
       <div
         className="absolute inset-0 transition-colors duration-300"
         style={{
-          backgroundColor: 'rgba(var(--wallpaper-tint), var(--wallpaper-dim))',
+          backgroundColor: `rgba(var(--wallpaper-tint), ${(effectiveDim / 100).toFixed(2)})`,
         }}
       />
     </div>
