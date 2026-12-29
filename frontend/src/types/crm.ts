@@ -21,6 +21,7 @@ export interface User {
   company_id?: number;
   phone?: string | null;
   avatar_url?: string | null;
+  github_username?: string | null;
   capacity_hours_per_week?: number;
   hourly_rate?: number;
   two_factor_enabled?: boolean;
