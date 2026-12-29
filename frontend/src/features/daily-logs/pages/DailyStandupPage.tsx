@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   GitCommitHorizontal,
   CheckCircle2,
@@ -8,6 +9,11 @@ import {
   ExternalLink,
   CalendarDays,
   UserCheck,
+  Lock,
+  Clock,
+  GitBranch,
+  Briefcase,
+  ArrowRight,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
@@ -37,9 +43,21 @@ interface GitHubCommitItem {
   timestamp: string;
 }
 
-interface GitHubRepoItem {
-  full_name: string;
-  private: boolean;
+interface StandupTaskOption {
+  id: number;
+  title: string;
+  status: string;
+  priority: string;
+  project_id?: number | null;
+  project_name?: string | null;
+}
+
+interface StandupContextResponse {
+  github_username?: string | null;
+  github_repo?: string | null;
+  assigned_project?: string | null;
+  assigned_project_id?: number | null;
+  tasks: StandupTaskOption[];
 }
 
 interface GitHubCheckResponse {
@@ -59,6 +77,11 @@ interface DailyWorkLogRow {
   display_role?: string;
   github_username?: string | null;
   github_repo?: string | null;
+  task_id?: number | null;
+  task_title?: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  duration_hours?: number | null;
   log_date: string;
   summary_today: string;
   blockers?: string | null;
@@ -69,37 +92,88 @@ interface DailyWorkLogRow {
   created_at: string;
 }
 
+interface TimeSlot {
+  value: string; // e.g. "09:00 AM"
+  minutes: number;
+}
+
+const TIME_SLOTS: TimeSlot[] = Array.from({ length: 36 }, (_, idx) => {
+  const totalMinutes = 6 * 60 + idx * 30; // 06:00 AM to 11:30 PM
+  const h24 = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  const suffix = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  const label = `${String(h12).padStart(2, '0')}:${String(mins).padStart(2, '0')} ${suffix}`;
+  return { value: label, minutes: totalMinutes };
+});
+
+function getSlotMinutes(label: string): number | null {
+  const match = TIME_SLOTS.find((s) => s.value === label);
+  return match ? match.minutes : null;
+}
+
 function getTodayISO(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-const CUSTOM_REPO_VALUE = '__custom__';
-
 export function DailyStandupPage() {
+  const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const canViewTeam = isHrOrSuperAdmin(user);
   const pushToast = useToastStore((s) => s.push);
 
+  const [context, setContext] = useState<StandupContextResponse | null>(null);
+  const [contextLoading, setContextLoading] = useState(true);
   const [logs, setLogs] = useState<DailyWorkLogRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Submission form state
+  // Step 1 — Repo & Commit Verification
   const [logDate, setLogDate] = useState(getTodayISO());
-  const [selectedRepoOption, setSelectedRepoOption] = useState(CUSTOM_REPO_VALUE);
-  const [customRepo, setCustomRepo] = useState('');
-  const [availableRepos, setAvailableRepos] = useState<GitHubRepoItem[]>([]);
-  const githubRepo = selectedRepoOption === CUSTOM_REPO_VALUE ? customRepo : selectedRepoOption;
   const [githubUsername, setGithubUsername] = useState('');
+  const [checkingGithub, setCheckingGithub] = useState(false);
+  const [githubResult, setGithubResult] = useState<GitHubCheckResponse | null>(null);
+
+  // Step 2 — Task & Time Range (unlocked after commit verification)
+  const [selectedTaskId, setSelectedTaskId] = useState('');
+  const [startTime, setStartTime] = useState('09:00 AM');
+  const [endTime, setEndTime] = useState('06:00 PM');
   const [summaryToday, setSummaryToday] = useState('');
   const [blockers, setBlockers] = useState('');
   const [planTomorrow, setPlanTomorrow] = useState('');
-  const [checkingGithub, setCheckingGithub] = useState(false);
-  const [githubResult, setGithubResult] = useState<GitHubCheckResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // Team filter state (for HR / Co-Founders)
   const [dateFilter, setDateFilter] = useState('');
+
+  const assignedRepo = context?.github_repo || '';
+  const assignedProject = context?.assigned_project || '';
+  const isVerified = Boolean(githubResult?.verified);
+
+  const durationHours = useMemo(() => {
+    const startMins = getSlotMinutes(startTime);
+    const endMins = getSlotMinutes(endTime);
+    if (startMins === null || endMins === null || endMins <= startMins) return 0;
+    return Number(((endMins - startMins) / 60).toFixed(1));
+  }, [startTime, endTime]);
+
+  const loadContext = useCallback(async () => {
+    setContextLoading(true);
+    try {
+      const res = await api.get<StandupContextResponse>('/daily-logs/my-context');
+      setContext(res);
+      if (res.github_username) setGithubUsername(res.github_username);
+      if (res.tasks.length > 0) {
+        setSelectedTaskId((prev) =>
+          prev && res.tasks.some((t) => String(t.id) === prev) ? prev : String(res.tasks[0].id)
+        );
+      }
+    } catch {
+      setContext({ tasks: [] });
+    } finally {
+      setContextLoading(false);
+    }
+  }, []);
 
   const loadLogs = useCallback(async () => {
     setLoading(true);
@@ -108,50 +182,22 @@ export function DailyStandupPage() {
       const qs = dateFilter ? `?date=${encodeURIComponent(dateFilter)}` : '';
       const res = await api.get<DailyWorkLogRow[]>(`/daily-logs${qs}`);
       setLogs(res);
-      if (!githubUsername && user) {
-        const own = res.find((r) => r.user_id === user.id && r.github_username);
-        if (own?.github_username) setGithubUsername(own.github_username);
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load daily standup logs');
     } finally {
       setLoading(false);
     }
-  }, [dateFilter, githubUsername, user]);
+  }, [dateFilter]);
 
   useEffect(() => {
+    void loadContext();
     void loadLogs();
-  }, [loadLogs]);
-
-  useEffect(() => {
-    api
-      .get<GitHubRepoItem[]>('/daily-logs/github-repos')
-      .then((repos) => {
-        const publicRepos = Array.isArray(repos)
-          ? repos.filter((r) => r.private === false)
-          : [];
-        setAvailableRepos(publicRepos);
-        if (publicRepos.length > 0) {
-          setSelectedRepoOption((prev) =>
-            publicRepos.some((r) => r.full_name === prev)
-              ? prev
-              : publicRepos[0].full_name
-          );
-        } else {
-          setSelectedRepoOption(CUSTOM_REPO_VALUE);
-        }
-      })
-      .catch(() => {
-        setAvailableRepos([]);
-        setSelectedRepoOption(CUSTOM_REPO_VALUE);
-      });
-  }, []);
+  }, [loadContext, loadLogs]);
 
   const handleVerifyGithub = async () => {
-    const repoClean = githubRepo.trim();
-    if (!repoClean) {
+    if (!assignedRepo) {
       pushToast({
-        title: 'Enter or select a repository (owner/repo) first',
+        title: 'No GitHub repository assigned yet. Ask HR or a Co-Founder to assign one.',
         variant: 'error',
       });
       return;
@@ -159,7 +205,7 @@ export function DailyStandupPage() {
     setCheckingGithub(true);
     try {
       const params = new URLSearchParams({
-        repo: repoClean,
+        repo: assignedRepo,
         date: logDate,
       });
       if (githubUsername.trim()) {
@@ -167,16 +213,10 @@ export function DailyStandupPage() {
       }
       const res = await api.get<GitHubCheckResponse>(`/daily-logs/github-check?${params.toString()}`);
       setGithubResult(res);
-      if (availableRepos.some((r) => r.full_name === res.repo)) {
-        setSelectedRepoOption(res.repo);
-      } else {
-        setSelectedRepoOption(CUSTOM_REPO_VALUE);
-        setCustomRepo(res.repo);
-      }
       setGithubUsername(res.github_username);
       if (res.verified) {
         pushToast({
-          title: `Verified ${res.count} commit${res.count === 1 ? '' : 's'} in ${res.repo}`,
+          title: `Verified ${res.count} commit${res.count === 1 ? '' : 's'} in ${res.repo}. Step 2 unlocked!`,
           variant: 'success',
         });
       } else {
@@ -197,24 +237,39 @@ export function DailyStandupPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isVerified) {
+      pushToast({ title: 'Verify your GitHub commits first to unlock submission.', variant: 'error' });
+      return;
+    }
+    if (durationHours <= 0) {
+      pushToast({ title: 'End time must be later than start time.', variant: 'error' });
+      return;
+    }
     if (!summaryToday.trim()) return;
+
     setSubmitting(true);
     try {
-      const verifiedMatch = githubResult?.date === logDate && githubResult?.repo === githubRepo.trim();
       await api.post<DailyWorkLogRow>('/daily-logs', {
         log_date: logDate,
         summary_today: summaryToday.trim(),
         blockers: blockers.trim() || null,
         plan_tomorrow: planTomorrow.trim() || null,
-        github_repo: githubRepo.trim() || null,
+        github_repo: assignedRepo || null,
         github_username: githubUsername.trim().replace(/^@/, '') || null,
-        github_commits: verifiedMatch ? githubResult.commits : [],
+        github_commits: githubResult?.commits || [],
+        task_id: selectedTaskId ? Number(selectedTaskId) : null,
+        start_time: startTime,
+        end_time: endTime,
+        duration_hours: durationHours,
       });
       setSummaryToday('');
       setBlockers('');
       setPlanTomorrow('');
       setGithubResult(null);
-      pushToast({ title: 'Daily standup submitted', variant: 'success' });
+      pushToast({
+        title: 'Daily Standup submitted & synced to Activity Log!',
+        variant: 'success',
+      });
       await loadLogs();
     } catch (err) {
       pushToast({
@@ -226,192 +281,293 @@ export function DailyStandupPage() {
     }
   };
 
+  const taskOptions = useMemo(
+    () => [
+      { value: '', label: 'Select a task (optional)...' },
+      ...(context?.tasks || []).map((t) => ({
+        value: String(t.id),
+        label: t.project_name ? `${t.title} — ${t.project_name}` : t.title,
+      })),
+    ],
+    [context?.tasks]
+  );
+
   return (
     <div className="space-y-6 pb-10">
       <PageHeader
         title="Daily Standup"
         subtitle={
           canViewTeam
-            ? 'Team-wide daily work logs with GitHub commit verification badges.'
-            : 'Submit your daily progress and verify your GitHub commits pushed today.'
+            ? 'Team-wide standup check-ins with verified GitHub commits, work hours, and Activity Log sync.'
+            : 'Verify today’s commits on your assigned repository, log your task & time range, and auto-sync to Activity Log.'
         }
         actions={
-          canViewTeam ? (
-            <div className="flex items-center gap-2">
-              <input
-                type="date"
-                value={dateFilter}
-                onChange={(e) => setDateFilter(e.target.value)}
-                aria-label="Filter by date"
-                className="px-3 py-1.5 text-xs rounded-xl border border-cv-border bg-cv-surface-subtle text-cv-text-primary focus:outline-none focus:border-cv-primary"
-              />
-              {dateFilter && (
-                <Button variant="ghost" size="sm" onClick={() => setDateFilter('')}>
-                  Clear
-                </Button>
-              )}
-              <Button variant="outline" size="sm" icon={<RefreshCw size={14} />} onClick={() => void loadLogs()}>
-                Refresh
-              </Button>
-            </div>
-          ) : (
-            <Button variant="outline" size="sm" icon={<RefreshCw size={14} />} onClick={() => void loadLogs()}>
+          <div className="flex flex-wrap items-center gap-2">
+            {canViewTeam && (
+              <>
+                <input
+                  type="date"
+                  value={dateFilter}
+                  onChange={(e) => setDateFilter(e.target.value)}
+                  aria-label="Filter by date"
+                  className="px-3 py-1.5 text-xs rounded-xl border border-cv-border bg-cv-surface-subtle text-cv-text-primary focus:outline-none focus:border-cv-primary"
+                />
+                {dateFilter && (
+                  <Button variant="ghost" size="sm" onClick={() => setDateFilter('')}>
+                    Clear
+                  </Button>
+                )}
+              </>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<ArrowRight size={14} />}
+              onClick={() => navigate('/activities')}
+            >
+              Activity Log
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<RefreshCw size={14} />}
+              onClick={() => {
+                void loadContext();
+                void loadLogs();
+              }}
+            >
               Refresh
             </Button>
-          )
+          </div>
         }
       />
 
-      {/* Check-in form (shown prominently for interns & employees; also available to staff if desired) */}
+      {/* Step 1 — Locked Repository & Commit Verification */}
       <Card>
         <CardHeader
-          title="Today's Check-In"
-          subtitle="Verify your GitHub commits before submitting your daily update."
+          title="Step 1 — Verify Today's GitHub Commits"
+          subtitle="Commits are verified strictly against your admin-assigned repository."
           icon={<GitCommitHorizontal size={18} className="text-cv-primary" />}
+          action={
+            <Badge variant={isVerified ? 'success' : 'neutral'}>
+              {isVerified ? `Verified (${githubResult?.count ?? 0})` : 'Step 1 of 3'}
+            </Badge>
+          }
         />
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
-              <Input
-                label="Date (IST)"
-                type="date"
-                required
-                value={logDate}
-                onChange={(e) => {
-                  setLogDate(e.target.value);
-                  setGithubResult(null);
-                }}
-              />
-              <Select
-                label="Repository"
-                value={selectedRepoOption}
-                onChange={(e) => {
-                  setSelectedRepoOption(e.target.value);
-                  setGithubResult(null);
-                }}
-                options={[
-                  ...availableRepos.map((r) => ({
-                    value: r.full_name,
-                    label: r.full_name,
-                  })),
-                  { value: CUSTOM_REPO_VALUE, label: 'Custom (enter owner/repo)...' },
-                ]}
-              />
-              {selectedRepoOption === CUSTOM_REPO_VALUE && (
+        <CardContent className="space-y-4">
+          {contextLoading ? (
+            <Skeleton className="h-14 w-full" />
+          ) : (
+            <>
+              {/* Read-only assigned Project & Repository badges */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3.5 rounded-2xl border border-cv-border bg-cv-surface-subtle flex items-center gap-3">
+                  <Briefcase size={16} className="text-cv-primary shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[10px] uppercase tracking-wider text-cv-text-muted">Assigned Project</p>
+                    <p className="text-sm font-semibold text-cv-text-primary truncate">
+                      {assignedProject || 'Not assigned yet'}
+                    </p>
+                  </div>
+                </div>
+                <div className="p-3.5 rounded-2xl border border-cv-border bg-cv-surface-subtle flex items-center gap-3">
+                  <GitBranch size={16} className="text-cv-primary shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[10px] uppercase tracking-wider text-cv-text-muted">Assigned GitHub Repository</p>
+                    <p className="text-sm font-mono font-semibold text-cv-primary truncate">
+                      {assignedRepo || 'Pending assignment by HR / Co-Founder'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {!assignedRepo && (
+                <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-cv-warning-light/60 border border-cv-warning/30 text-xs text-cv-text-primary">
+                  <AlertTriangle size={16} className="text-cv-warning shrink-0 mt-0.5" />
+                  <span>
+                    No GitHub repository is assigned to your project or HR profile yet. Ask a Co-Founder or HR to set your repository under{' '}
+                    <strong>Projects</strong> or <strong>HR → Interns/Employees</strong>.
+                  </span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
                 <Input
-                  label="Custom Repository (owner/repo)"
-                  placeholder="owner/repo"
-                  value={customRepo}
+                  label="Date (IST)"
+                  type="date"
+                  required
+                  value={logDate}
                   onChange={(e) => {
-                    setCustomRepo(e.target.value);
+                    setLogDate(e.target.value);
                     setGithubResult(null);
                   }}
                 />
-              )}
-              <Input
-                label="GitHub Username"
-                placeholder="e.g. octocat"
-                value={githubUsername}
-                onChange={(e) => setGithubUsername(e.target.value)}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                loading={checkingGithub}
-                disabled={!githubRepo.trim()}
-                icon={<GitCommitHorizontal size={15} />}
-                onClick={() => void handleVerifyGithub()}
-              >
-                Verify Today&apos;s GitHub Commits
-              </Button>
-            </div>
-
-            {githubResult && (
-              <div className="p-4 rounded-2xl border border-cv-border bg-cv-surface-subtle space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-sm font-medium text-cv-text-primary">
-                    {githubResult.verified ? (
-                      <>
-                        <CheckCircle2 size={16} className="text-cv-success" />
-                        <span>
-                          Commits verified in <span className="font-mono">{githubResult.repo}</span> for @{githubResult.github_username}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <AlertTriangle size={16} className="text-cv-warning" />
-                        <span>
-                          No commits found in <span className="font-mono">{githubResult.repo}</span> for @{githubResult.github_username} on {githubResult.date}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                  <Badge variant={githubResult.verified ? 'success' : 'warning'}>
-                    {githubResult.verified ? `Verified (${githubResult.count})` : 'No Commits Found'}
-                  </Badge>
-                </div>
-
-                {githubResult.commits.length > 0 && (
-                  <div className="divide-y divide-cv-border rounded-xl border border-cv-border bg-cv-surface overflow-hidden">
-                    {githubResult.commits.map((c) => (
-                      <div key={c.sha} className="px-3.5 py-2.5 flex items-start justify-between gap-3 text-xs">
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono px-1.5 py-0.5 rounded bg-cv-primary-light text-cv-primary font-semibold">
-                              {c.sha}
-                            </span>
-                            <span className="font-mono text-cv-text-muted truncate">{c.repo}</span>
-                          </div>
-                          <p className="text-cv-text-primary truncate">{c.message}</p>
-                        </div>
-                        <a
-                          href={c.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-cv-primary hover:underline inline-flex items-center gap-1 shrink-0"
-                        >
-                          View
-                          <ExternalLink size={11} />
-                        </a>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <Input
+                  label="GitHub Username"
+                  placeholder="e.g. octocat"
+                  value={githubUsername}
+                  onChange={(e) => setGithubUsername(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  loading={checkingGithub}
+                  disabled={!assignedRepo}
+                  icon={<GitCommitHorizontal size={15} />}
+                  onClick={() => void handleVerifyGithub()}
+                >
+                  Verify Today&apos;s GitHub Commits
+                </Button>
               </div>
-            )}
+            </>
+          )}
 
-            <Textarea
-              label="What did you complete today?"
-              required
-              rows={3}
-              value={summaryToday}
-              onChange={(e) => setSummaryToday(e.target.value)}
-              placeholder="Summarize the tasks, PRs, or features you worked on today..."
-            />
+          {githubResult && (
+            <div className="p-4 rounded-2xl border border-cv-border bg-cv-surface-subtle space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-medium text-cv-text-primary">
+                  {githubResult.verified ? (
+                    <>
+                      <CheckCircle2 size={16} className="text-cv-success" />
+                      <span>
+                        Commits verified in <span className="font-mono">{githubResult.repo}</span> for @{githubResult.github_username}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <AlertTriangle size={16} className="text-cv-warning" />
+                      <span>
+                        No commits found in <span className="font-mono">{githubResult.repo}</span> for @{githubResult.github_username} on {githubResult.date}
+                      </span>
+                    </>
+                  )}
+                </div>
+                <Badge variant={githubResult.verified ? 'success' : 'warning'}>
+                  {githubResult.verified ? `Verified (${githubResult.count})` : 'No Commits Found'}
+                </Badge>
+              </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Textarea
-                label="Blockers (optional)"
-                rows={2}
-                value={blockers}
-                onChange={(e) => setBlockers(e.target.value)}
-                placeholder="Any issues, questions, or dependencies blocking progress?"
-              />
-              <Textarea
-                label="Plan for Tomorrow (optional)"
-                rows={2}
-                value={planTomorrow}
-                onChange={(e) => setPlanTomorrow(e.target.value)}
-                placeholder="What will you focus on next?"
-              />
+              {githubResult.commits.length > 0 && (
+                <div className="divide-y divide-cv-border rounded-xl border border-cv-border bg-cv-surface overflow-hidden">
+                  {githubResult.commits.map((c) => (
+                    <div key={c.sha} className="px-3.5 py-2.5 flex items-start justify-between gap-3 text-xs">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono px-1.5 py-0.5 rounded bg-cv-primary-light text-cv-primary font-semibold">
+                            {c.sha}
+                          </span>
+                          <span className="font-mono text-cv-text-muted truncate">{c.repo}</span>
+                        </div>
+                        <p className="text-cv-text-primary truncate">{c.message}</p>
+                      </div>
+                      <a
+                        href={c.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-cv-primary hover:underline inline-flex items-center gap-1 shrink-0"
+                      >
+                        View
+                        <ExternalLink size={11} />
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
+          )}
+        </CardContent>
+      </Card>
 
-            <div className="flex justify-end">
-              <Button type="submit" loading={submitting} icon={<Send size={14} />}>
-                Submit Daily Standup
-              </Button>
+      {/* Step 2 & Step 3 — Task, Time Range & Submit (Unlocked after commit verification) */}
+      <Card>
+        <CardHeader
+          title="Step 2 & 3 — Task, Work Time Range & Activity Log Sync"
+          subtitle="Submitting automatically creates a linked record inside Activity Log (/activities)."
+          icon={isVerified ? <Clock size={18} className="text-cv-primary" /> : <Lock size={18} className="text-cv-text-muted" />}
+          action={
+            <Badge variant={isVerified ? 'success' : 'neutral'}>
+              {isVerified ? 'Unlocked' : 'Locked until verified'}
+            </Badge>
+          }
+        />
+        <CardContent>
+          {!isVerified ? (
+            <div className="flex items-center gap-3 p-4 rounded-2xl border border-dashed border-cv-border bg-cv-surface-subtle text-sm text-cv-text-secondary">
+              <Lock size={16} className="text-cv-text-muted shrink-0" />
+              <span>
+                Verify today&apos;s commits in <strong>Step 1</strong> to unlock task selection, work time range pickers, and Activity Log submission.
+              </span>
             </div>
-          </form>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-end">
+                <Select
+                  label="Task Worked On"
+                  value={selectedTaskId}
+                  onChange={(e) => setSelectedTaskId(e.target.value)}
+                  options={taskOptions}
+                />
+                <Select
+                  label="Start Time (IST)"
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                  options={TIME_SLOTS.map((s) => ({ value: s.value, label: s.value }))}
+                />
+                <Select
+                  label="End Time (IST)"
+                  value={endTime}
+                  onChange={(e) => setEndTime(e.target.value)}
+                  options={TIME_SLOTS.map((s) => ({ value: s.value, label: s.value }))}
+                />
+              </div>
+
+              <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-cv-primary-light border border-cv-primary-border text-xs">
+                <span className="text-cv-text-secondary inline-flex items-center gap-1.5">
+                  <Clock size={14} className="text-cv-primary" />
+                  Selected Window: <strong className="text-cv-text-primary">{startTime} – {endTime}</strong>
+                </span>
+                <span className={`font-mono font-semibold ${durationHours > 0 ? 'text-cv-primary' : 'text-cv-danger'}`}>
+                  {durationHours > 0 ? `${durationHours.toFixed(1)} hrs total` : 'End time must be after start time'}
+                </span>
+              </div>
+
+              <Textarea
+                label="What did you complete today?"
+                required
+                rows={3}
+                value={summaryToday}
+                onChange={(e) => setSummaryToday(e.target.value)}
+                placeholder="Summarize the tasks, PRs, or features you worked on today..."
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Textarea
+                  label="Blockers (optional)"
+                  rows={2}
+                  value={blockers}
+                  onChange={(e) => setBlockers(e.target.value)}
+                  placeholder="Any issues, questions, or dependencies blocking progress?"
+                />
+                <Textarea
+                  label="Plan for Tomorrow (optional)"
+                  rows={2}
+                  value={planTomorrow}
+                  onChange={(e) => setPlanTomorrow(e.target.value)}
+                  placeholder="What will you focus on next?"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  loading={submitting}
+                  disabled={durationHours <= 0}
+                  icon={<Send size={14} />}
+                >
+                  Submit &amp; Sync to Activity Log
+                </Button>
+              </div>
+            </form>
+          )}
         </CardContent>
       </Card>
 
@@ -444,8 +600,8 @@ export function DailyStandupPage() {
               title="No daily logs yet"
               description={
                 canViewTeam
-                  ? 'Submitted intern and employee daily standups will appear here with GitHub verification badges.'
-                  : 'Submit your first daily standup above to start tracking your progress.'
+                  ? 'Submitted intern and employee daily standups will appear here with verified GitHub badges and work hours.'
+                  : 'Complete Steps 1–3 above to submit your first verified standup.'
               }
             />
           </div>
@@ -472,12 +628,27 @@ export function DailyStandupPage() {
                       </p>
                     </div>
                   </div>
-                  <Badge variant={log.is_commit_verified ? 'success' : 'warning'}>
-                    {log.is_commit_verified
-                      ? `Commit Verified (${log.github_commits_count})`
-                      : 'No Commits Found'}
-                  </Badge>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {log.start_time && log.end_time && (
+                      <Badge variant="neutral">
+                        {log.start_time} – {log.end_time}
+                        {typeof log.duration_hours === 'number' ? ` (${log.duration_hours.toFixed(1)}h)` : ''}
+                      </Badge>
+                    )}
+                    <Badge variant={log.is_commit_verified ? 'success' : 'warning'}>
+                      {log.is_commit_verified
+                        ? `Commit Verified (${log.github_commits_count})`
+                        : 'No Commits Found'}
+                    </Badge>
+                  </div>
                 </div>
+
+                {log.task_title && (
+                  <p className="text-xs font-medium text-cv-primary inline-flex items-center gap-1.5">
+                    <Briefcase size={12} />
+                    Task: {log.task_title}
+                  </p>
+                )}
 
                 <div className="space-y-2 text-sm">
                   <p className="text-cv-text-primary whitespace-pre-wrap">{log.summary_today}</p>

@@ -27,14 +27,14 @@ export const ROLE_PERMISSIONS: Record<'super_admin' | 'admin' | 'hr' | 'user', P
   },
   hr: {
     modules: [
-      'home', 'daily-logs', 'tasks', 'activities', 'calendar', 'timesheets',
+      'home', 'daily-logs', 'tasks', 'activities', 'calendar',
       'messages', 'files', 'notifications', 'search',
       'hr-dashboard', 'hr-recruitment', 'hr-employees', 'hr-interns',
       'hr-onboarding', 'hr-attendance', 'hr-leave', 'hr-performance',
       'hr-progress', 'hr-reports',
     ],
     canWrite: [
-      'daily-logs', 'tasks', 'activities', 'messages', 'files', 'timesheets', 'hr_users',
+      'daily-logs', 'tasks', 'activities', 'messages', 'files', 'hr_users',
       'hr-dashboard', 'hr-recruitment', 'hr-employees', 'hr-interns',
       'hr-onboarding', 'hr-attendance', 'hr-leave', 'hr-performance',
       'hr-progress', 'hr-reports',
@@ -47,12 +47,12 @@ export const ROLE_PERMISSIONS: Record<'super_admin' | 'admin' | 'hr' | 'user', P
   },
   user: {
     modules: [
-      'home', 'daily-logs', 'projects', 'tasks', 'activities', 'calendar', 'timesheets',
+      'home', 'daily-logs', 'projects', 'tasks', 'activities', 'calendar',
       'messages', 'files', 'notifications', 'search',
       'my-attendance', 'my-leave', 'my-progress', 'my-performance', 'resources', 'settings',
     ],
     canWrite: [
-      'daily-logs', 'tasks', 'activities', 'messages', 'files', 'timesheets',
+      'daily-logs', 'tasks', 'activities', 'messages', 'files',
       'my-attendance', 'my-leave', 'my-progress',
     ],
     hiddenFields: {
@@ -71,7 +71,6 @@ export const SELF_SERVICE_USER_MODULES = new Set([
   'daily-logs',
   'tasks',
   'projects',
-  'timesheets',
   'activities',
   'messages',
   'files',

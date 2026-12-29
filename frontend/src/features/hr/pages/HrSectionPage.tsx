@@ -38,6 +38,8 @@ interface ProfileRow {
   status: string;
   mentor_name?: string | null;
   assigned_project?: string | null;
+  github_username?: string | null;
+  github_repo?: string | null;
   start_date?: string | null;
   end_date?: string | null;
   notes?: string | null;
@@ -221,6 +223,8 @@ export function HrSectionPage({ section, embedded = false }: { section: HrSectio
       designation: p.designation || '',
       mentor_name: p.mentor_name || '',
       assigned_project: p.assigned_project || '',
+      github_username: p.github_username || '',
+      github_repo: p.github_repo || '',
       start_date: p.start_date || '',
       end_date: p.end_date || '',
       status: p.status || 'active',
@@ -250,6 +254,8 @@ export function HrSectionPage({ section, embedded = false }: { section: HrSectio
           designation: form.designation || null,
           mentor_name: form.mentor_name || null,
           assigned_project: form.assigned_project || null,
+          github_username: form.github_username || null,
+          github_repo: form.github_repo || null,
           start_date: form.start_date || null,
           end_date: form.end_date || null,
           status: form.status || editingProfile.status,
@@ -265,6 +271,8 @@ export function HrSectionPage({ section, embedded = false }: { section: HrSectio
           designation: form.designation || undefined,
           mentor_name: form.mentor_name || undefined,
           assigned_project: form.assigned_project || undefined,
+          github_username: form.github_username || undefined,
+          github_repo: form.github_repo || undefined,
           start_date: form.start_date || undefined,
           end_date: form.end_date || undefined,
           status: form.status || 'active',
@@ -628,6 +636,11 @@ export function HrSectionPage({ section, embedded = false }: { section: HrSectio
                   </>
                 )}
                 <Input label="Designation" value={form.designation || ''} onChange={(e) => setField('designation', e.target.value)} />
+                <Input label="Assigned Project" placeholder="e.g. Quran Bytes" value={form.assigned_project || ''} onChange={(e) => setField('assigned_project', e.target.value)} />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Input label="GitHub Username" placeholder="e.g. octocat" value={form.github_username || ''} onChange={(e) => setField('github_username', e.target.value)} />
+                  <Input label="GitHub Repository (owner/repo)" placeholder="codeVstudio/quran_bytes" value={form.github_repo || ''} onChange={(e) => setField('github_repo', e.target.value)} />
+                </div>
                 <Select
                   label="Status"
                   value={form.status || 'active'}
@@ -741,6 +754,8 @@ export function HrSectionPage({ section, embedded = false }: { section: HrSectio
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div><span className="text-cv-text-muted">Department: </span>{details.profile.department || '—'}</div>
               <div><span className="text-cv-text-muted">Mentor: </span>{details.profile.mentor_name || '—'}</div>
+              <div><span className="text-cv-text-muted">GitHub Repo: </span><span className="font-mono">{details.profile.github_repo || '—'}</span></div>
+              <div><span className="text-cv-text-muted">GitHub Handle: </span><span className="font-mono">{details.profile.github_username ? `@${details.profile.github_username}` : '—'}</span></div>
               <div><span className="text-cv-text-muted">Start Date: </span>{details.profile.start_date || '—'}</div>
               <div><span className="text-cv-text-muted">End Date: </span>{details.profile.end_date || '—'}</div>
               <div><span className="text-cv-text-muted">Avg Progress: </span>{details.summary.avg_progress_pct}%</div>

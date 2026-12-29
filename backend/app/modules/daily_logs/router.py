@@ -4,9 +4,10 @@ from typing import Optional
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.db.database import get_db
-from app.db.models import User, HrProfile, DailyWorkLog
+from app.db.models import User, HrProfile, DailyWorkLog, Project, Task, Activity
 from app.api import deps
 from app.core.config import settings
 from app.shared.rbac import resolve_user_role
@@ -29,6 +30,10 @@ class DailyWorkLogCreate(BaseModel):
     github_repo: Optional[str] = None
     github_commits: Optional[list[dict]] = None
     github_username: Optional[str] = None
+    task_id: Optional[int] = None
+    start_time: Optional[str] = None
+    end_time: Optional[str] = None
+    duration_hours: Optional[float] = None
 
 
 def _github_headers() -> dict[str, str]:
@@ -49,6 +54,49 @@ def _resolve_github_username(db: Session, user: User) -> Optional[str]:
     if prof and prof.github_username and prof.github_username.strip():
         return prof.github_username.strip()
     return None
+
+
+def _resolve_assigned_project_and_repo(
+    db: Session, user: User
+) -> tuple[Optional[Project], Optional[HrProfile], Optional[str]]:
+    prof = db.query(HrProfile).filter(HrProfile.user_id == user.id).first()
+    assigned_proj: Optional[Project] = None
+
+    # 1. Match HrProfile.assigned_project against Project.name (case-insensitive)
+    if prof and prof.assigned_project and prof.assigned_project.strip():
+        assigned_proj = (
+            db.query(Project)
+            .filter(func.lower(Project.name) == prof.assigned_project.strip().lower())
+            .first()
+        )
+
+    # 2. Otherwise check projects referenced by tasks assigned to the user
+    if not assigned_proj:
+        task_with_proj = (
+            db.query(Task)
+            .filter(Task.assigned_user_id == user.id, Task.project_id.isnot(None))
+            .order_by(Task.created_at.desc())
+            .first()
+        )
+        if task_with_proj and task_with_proj.project_id:
+            assigned_proj = db.query(Project).filter(Project.id == task_with_proj.project_id).first()
+
+    # 3. Otherwise check projects created by the user
+    if not assigned_proj:
+        assigned_proj = (
+            db.query(Project)
+            .filter(Project.user_id == user.id)
+            .order_by(Project.created_at.desc())
+            .first()
+        )
+
+    repo: Optional[str] = None
+    if assigned_proj and assigned_proj.github_repo and assigned_proj.github_repo.strip():
+        repo = assigned_proj.github_repo.strip()
+    elif prof and prof.github_repo and prof.github_repo.strip():
+        repo = prof.github_repo.strip()
+
+    return assigned_proj, prof, repo
 
 
 def _ist_date_to_utc_range(target_date: str) -> tuple[str, str]:
@@ -81,7 +129,6 @@ def _fetch_repo_commits_for_date(repo: str, github_username: str, target_date: s
                 detail=f"Repository '{repo}' not found or not accessible with the configured GITHUB_TOKEN.",
             )
         if resp.status_code == 409:
-            # Empty repository has no commits yet
             return []
         resp.raise_for_status()
         items = resp.json()
@@ -105,6 +152,47 @@ def _fetch_repo_commits_for_date(repo: str, github_username: str, target_date: s
             }
         )
     return commits
+
+
+@router.get("/my-context")
+def get_my_standup_context(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    proj, prof, repo = _resolve_assigned_project_and_repo(db, current_user)
+    gh_username = _resolve_github_username(db, current_user)
+
+    tasks_q = (
+        db.query(Task)
+        .filter((Task.assigned_user_id == current_user.id) | (Task.creator_id == current_user.id))
+        .order_by(Task.created_at.desc())
+        .all()
+    )
+    active_tasks = [t for t in tasks_q if t.status != "done"] or tasks_q
+    proj_ids = {t.project_id for t in active_tasks if t.project_id}
+    proj_names = (
+        {p.id: p.name for p in db.query(Project.id, Project.name).filter(Project.id.in_(proj_ids)).all()}
+        if proj_ids
+        else {}
+    )
+
+    return {
+        "github_username": gh_username,
+        "github_repo": repo,
+        "assigned_project": proj.name if proj else (prof.assigned_project if prof else None),
+        "assigned_project_id": proj.id if proj else None,
+        "tasks": [
+            {
+                "id": t.id,
+                "title": t.title,
+                "status": t.status,
+                "priority": t.priority,
+                "project_id": t.project_id,
+                "project_name": proj_names.get(t.project_id) if t.project_id else None,
+            }
+            for t in active_tasks
+        ],
+    }
 
 
 @router.get("/github-repos")
@@ -148,18 +236,21 @@ def list_github_repos(
 
 @router.get("/github-check")
 def check_github_commits(
-    repo: str = Query(..., description="Target repository in owner/repo format"),
+    repo: Optional[str] = Query(default=None, description="Target repository in owner/repo format"),
     date: Optional[str] = Query(default=None, description="Date in YYYY-MM-DD format (IST)"),
     github_username: Optional[str] = Query(default=None, description="Optional GitHub username override"),
     username: Optional[str] = Query(default=None, description="Alias for github_username"),
     db: Session = Depends(get_db),
     current_user: User = Depends(deps.get_current_active_user),
 ):
-    repo_clean = repo.strip()
-    if not _REPO_PATTERN.match(repo_clean):
+    _, _, assigned_repo = _resolve_assigned_project_and_repo(db, current_user)
+    role = resolve_user_role(current_user)
+    repo_clean = (assigned_repo if role == "user" and assigned_repo else (repo or assigned_repo or "")).strip()
+
+    if not repo_clean or not _REPO_PATTERN.match(repo_clean):
         raise HTTPException(
             status_code=400,
-            detail="Invalid repository format. Use owner/repo (e.g. codeVstudio/CRM).",
+            detail="No valid GitHub repository assigned (expected owner/repo). Ask HR or a Co-Founder to assign your repository.",
         )
 
     target_date = (date or datetime.now(_IST).strftime("%Y-%m-%d")).strip()
@@ -171,7 +262,6 @@ def check_github_commits(
             detail="No GitHub username linked. Enter your GitHub username to verify commits.",
         )
 
-    # Persist handle for convenience if user provided their own and didn't have one yet
     if override and not current_user.github_username:
         current_user.github_username = override
         prof = db.query(HrProfile).filter(HrProfile.user_id == current_user.id).first()
@@ -232,9 +322,27 @@ def create_daily_log(
         if prof:
             prof.github_username = handle
 
-    repo_val = (payload.github_repo or "").strip() or None
+    assigned_proj, _, assigned_repo = _resolve_assigned_project_and_repo(db, current_user)
+    role = resolve_user_role(current_user)
+    repo_val = (
+        assigned_repo
+        if role == "user" and assigned_repo
+        else ((payload.github_repo or assigned_repo or "").strip() or None)
+    )
+
+    task_obj: Optional[Task] = None
+    if payload.task_id:
+        task_obj = db.query(Task).filter(Task.id == payload.task_id).first()
+        if task_obj and role == "user":
+            if task_obj.assigned_user_id != current_user.id and task_obj.creator_id != current_user.id:
+                raise HTTPException(status_code=403, detail="You can only log work against your own tasks.")
+
     commits = payload.github_commits if isinstance(payload.github_commits, list) else []
     count = len(commits)
+    start_time = (payload.start_time or "").strip() or None
+    end_time = (payload.end_time or "").strip() or None
+    duration = float(payload.duration_hours) if payload.duration_hours is not None else None
+
     entry = DailyWorkLog(
         user_id=current_user.id,
         log_date=log_date,
@@ -245,8 +353,64 @@ def create_daily_log(
         github_commits_count=count,
         github_commits_json=commits,
         is_commit_verified=count > 0,
+        task_id=task_obj.id if task_obj else None,
+        start_time=start_time,
+        end_time=end_time,
+        duration_hours=duration,
     )
     db.add(entry)
+    db.flush()
+
+    # Auto-sync corresponding record into activities table (Activity Log)
+    linked_project_id = (task_obj.project_id if task_obj and task_obj.project_id else None) or (
+        assigned_proj.id if assigned_proj else None
+    )
+    linked_company_id = (
+        (task_obj.company_id if task_obj and task_obj.company_id else None)
+        or (assigned_proj.company_id if assigned_proj else None)
+        or current_user.company_id
+    )
+    entity_type = "project" if linked_project_id else ("task" if task_obj else "standup")
+    entity_id = linked_project_id or (task_obj.id if task_obj else entry.id)
+
+    time_part = ""
+    if start_time and end_time:
+        dur_label = f" ({duration:.1f} hrs)" if duration is not None else ""
+        time_part = f" · {start_time} – {end_time}{dur_label}"
+
+    subject = (
+        f"Daily Standup: {task_obj.title}{time_part}"
+        if task_obj
+        else f"Daily Standup ({log_date}){time_part}"
+    )
+    sha_list = ", ".join(str(c.get("sha") or "") for c in commits[:10] if c.get("sha"))
+    body_lines = [summary]
+    if repo_val:
+        commit_info = f"Verified {count} commit(s) in {repo_val}" if count > 0 else f"Repo: {repo_val} (0 commits verified)"
+        if sha_list:
+            commit_info += f" [{sha_list}]"
+        body_lines.append(commit_info)
+    if start_time and end_time:
+        dur_str = f" ({duration:.1f} hrs)" if duration is not None else ""
+        body_lines.append(f"Time: {start_time} – {end_time}{dur_str}")
+    if entry.blockers:
+        body_lines.append(f"Blockers: {entry.blockers}")
+    if entry.plan_tomorrow:
+        body_lines.append(f"Plan Tomorrow: {entry.plan_tomorrow}")
+
+    activity = Activity(
+        entity_type=entity_type,
+        entity_id=entity_id,
+        company_id=linked_company_id,
+        activity_type="note",
+        subject=subject,
+        body="\n".join(body_lines),
+        mentions=[],
+        attachments=[],
+        actor_id=current_user.id,
+    )
+    db.add(activity)
+
     db.commit()
     db.refresh(entry)
     return {
@@ -256,6 +420,11 @@ def create_daily_log(
         "user_email": current_user.email,
         "github_username": _resolve_github_username(db, current_user),
         "github_repo": entry.github_repo,
+        "task_id": entry.task_id,
+        "task_title": task_obj.title if task_obj else None,
+        "start_time": entry.start_time,
+        "end_time": entry.end_time,
+        "duration_hours": entry.duration_hours,
         "log_date": entry.log_date,
         "summary_today": entry.summary_today,
         "blockers": entry.blockers,
@@ -264,6 +433,7 @@ def create_daily_log(
         "github_commits_json": entry.github_commits_json or [],
         "is_commit_verified": entry.is_commit_verified,
         "created_at": entry.created_at,
+        "activity_id": activity.id,
     }
 
 
@@ -282,12 +452,14 @@ def list_daily_logs(
     rows = q.order_by(DailyWorkLog.log_date.desc(), DailyWorkLog.created_at.desc()).limit(100).all()
 
     user_ids = {r.user_id for r in rows}
+    task_ids = {r.task_id for r in rows if r.task_id}
     users_map = {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()} if user_ids else {}
     profs_map = (
         {p.user_id: p for p in db.query(HrProfile).filter(HrProfile.user_id.in_(user_ids)).all()}
         if user_ids
         else {}
     )
+    tasks_map = {t.id: t.title for t in db.query(Task.id, Task.title).filter(Task.id.in_(task_ids)).all()} if task_ids else {}
 
     out = []
     for r in rows:
@@ -313,6 +485,11 @@ def list_daily_logs(
                 "display_role": display_role,
                 "github_username": (u.github_username if u else None) or (p.github_username if p else None),
                 "github_repo": r.github_repo,
+                "task_id": r.task_id,
+                "task_title": tasks_map.get(r.task_id) if r.task_id else None,
+                "start_time": r.start_time,
+                "end_time": r.end_time,
+                "duration_hours": r.duration_hours,
                 "log_date": r.log_date,
                 "summary_today": r.summary_today,
                 "blockers": r.blockers,

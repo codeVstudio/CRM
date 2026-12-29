@@ -19,6 +19,14 @@ class TimeEntryPayload(BaseModel):
     notes: Optional[str] = None
 
 
+class ProjectUpdatePayload(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    status: Optional[str] = None
+    health: Optional[str] = None
+    github_repo: Optional[str] = None
+
+
 @router.get("")
 def list_projects_v2(db: Session = Depends(get_db), current_user: User = Depends(require_permission("projects.view"))):
     role = resolve_user_role(current_user)
@@ -55,11 +63,48 @@ def list_projects_v2(db: Session = Depends(get_db), current_user: User = Depends
             "actual_cost": 0 if role == "user" else (p.actual_cost or 0),
             "logged_hours": round(hours, 1),
             "currency": p.currency or "INR",
+            "github_repo": p.github_repo,
             "start_date": p.start_date,
             "due_date": p.deadline,
             "created_at": p.created_at,
         })
     return out
+
+
+@router.patch("/{project_id}")
+def update_project_v2(
+    project_id: int,
+    payload: ProjectUpdatePayload,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission("projects.edit")),
+):
+    proj = db.query(Project).filter(Project.id == project_id).first()
+    if not proj:
+        raise HTTPException(status_code=404, detail="Project not found")
+    data = payload.model_dump(exclude_unset=True)
+    if "github_repo" in data:
+        data["github_repo"] = (data["github_repo"] or "").strip() or None
+    for k, v in data.items():
+        setattr(proj, k, v)
+    record_audit_log(
+        db,
+        actor_id=user.id,
+        action="update",
+        entity_type="project",
+        entity_id=project_id,
+        details={"fields": list(data.keys())},
+    )
+    db.commit()
+    db.refresh(proj)
+    return {
+        "id": proj.id,
+        "company_id": proj.company_id,
+        "title": proj.name,
+        "description": proj.description,
+        "status": proj.status,
+        "health": proj.health or "on_track",
+        "github_repo": proj.github_repo,
+    }
 
 
 @router.get("/{project_id}/time")

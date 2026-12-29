@@ -24,7 +24,6 @@ const ContractsPage = lazy(() => import('@/features/contracts').then((m) => ({ d
 const ClientPortalPage = lazy(() => import('@/features/client-portal').then((m) => ({ default: m.ClientPortalPage })));
 const RetentionPage = lazy(() => import('@/features/retention').then((m) => ({ default: m.RetentionPage })));
 const CalendarPage = lazy(() => import('@/features/calendar').then((m) => ({ default: m.CalendarPage })));
-const TimesheetsPage = lazy(() => import('@/features/timesheets').then((m) => ({ default: m.TimesheetsPage })));
 const AutomationsPage = lazy(() => import('@/features/automations').then((m) => ({ default: m.AutomationsPage })));
 const EmailsPage = lazy(() => import('@/features/emails').then((m) => ({ default: m.EmailsPage })));
 const NotificationsPage = lazy(() => import('@/features/notifications').then((m) => ({ default: m.NotificationsPage })));
@@ -108,7 +107,7 @@ function App() {
             <Route path="/messages" element={<ModuleGuard moduleId="messages"><Messages /></ModuleGuard>} />
             <Route path="/files" element={<ModuleGuard moduleId="files"><Files /></ModuleGuard>} />
             <Route path="/calendar" element={<ModuleGuard moduleId="calendar"><CalendarPage /></ModuleGuard>} />
-            <Route path="/timesheets" element={<ModuleGuard moduleId="timesheets"><TimesheetsPage /></ModuleGuard>} />
+            <Route path="/timesheets" element={<Navigate to="/activities" replace />} />
             <Route path="/automations" element={<ModuleGuard moduleId="automations"><AutomationsPage /></ModuleGuard>} />
             <Route path="/emails" element={<ModuleGuard moduleId="emails"><EmailsPage /></ModuleGuard>} />
             <Route path="/notifications" element={<ModuleGuard moduleId="notifications"><NotificationsPage /></ModuleGuard>} />

@@ -57,6 +57,8 @@ class ProfileCreate(BaseModel):
     status: str = "active"
     mentor_name: Optional[str] = None
     assigned_project: Optional[str] = None
+    github_username: Optional[str] = None
+    github_repo: Optional[str] = None
     start_date: Optional[str] = None
     end_date: Optional[str] = None
     notes: Optional[str] = None
@@ -72,6 +74,8 @@ class ProfileUpdate(BaseModel):
     status: Optional[str] = None
     mentor_name: Optional[str] = None
     assigned_project: Optional[str] = None
+    github_username: Optional[str] = None
+    github_repo: Optional[str] = None
     start_date: Optional[str] = None
     end_date: Optional[str] = None
     notes: Optional[str] = None
@@ -301,6 +305,8 @@ def list_profiles(
             "status": p.status,
             "mentor_name": p.mentor_name,
             "assigned_project": p.assigned_project,
+            "github_username": p.github_username,
+            "github_repo": p.github_repo,
             "start_date": p.start_date,
             "end_date": p.end_date,
             "notes": p.notes,
@@ -389,6 +395,8 @@ def create_profile(
             status=payload.status,
             mentor_name=payload.mentor_name,
             assigned_project=payload.assigned_project,
+            github_username=(payload.github_username or "").strip().lstrip("@") or None,
+            github_repo=(payload.github_repo or "").strip() or None,
             start_date=payload.start_date,
             end_date=payload.end_date,
             notes=payload.notes,
@@ -418,8 +426,16 @@ def update_profile(
 ):
     prof = _require_profile(db, profile_id)
     data = payload.model_dump(exclude_unset=True)
+    if "github_username" in data:
+        data["github_username"] = (data["github_username"] or "").strip().lstrip("@") or None
+    if "github_repo" in data:
+        data["github_repo"] = (data["github_repo"] or "").strip() or None
     for k, v in data.items():
         setattr(prof, k, v)
+    if "github_username" in data and prof.user_id:
+        linked_user = db.query(User).filter(User.id == prof.user_id).first()
+        if linked_user:
+            linked_user.github_username = data["github_username"]
     hist = list(prof.history or [])
     hist.append({"event": "updated", "fields": list(data.keys()), "at": datetime.now(timezone.utc).isoformat(), "by": actor.name})
     prof.history = hist
@@ -843,6 +859,8 @@ def _serialize_own_profile(prof: Optional[HrProfile]) -> Optional[dict]:
         "status": prof.status,
         "mentor_name": prof.mentor_name,
         "assigned_project": prof.assigned_project,
+        "github_username": prof.github_username,
+        "github_repo": prof.github_repo,
         "start_date": prof.start_date,
         "end_date": prof.end_date,
     }

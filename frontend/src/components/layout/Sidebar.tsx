@@ -47,7 +47,6 @@ function getUserSections(isIntern: boolean): NavSection[] {
         { id: 'daily-logs', label: 'Daily Standup', path: '/daily-standup', icon: byId('daily-logs').icon },
         { id: 'tasks', label: 'My Tasks', path: '/tasks', icon: byId('tasks').icon },
         { id: 'projects', label: 'My Projects', path: '/projects', icon: byId('projects').icon },
-        { id: 'timesheets', label: 'Timesheets', path: '/timesheets', icon: byId('timesheets').icon },
         { id: 'activities', label: 'Activity Log', path: '/activities', icon: byId('activities').icon },
         { id: 'messages', label: 'Messages', path: '/messages', icon: byId('messages').icon },
         { id: 'files', label: 'Files & Documents', path: '/files', icon: byId('files').icon },

@@ -2,6 +2,8 @@ import { useEffect, useState, useCallback } from 'react';
 import { Plus, Mail, Phone, Calendar, StickyNote } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatRelativeTime } from '@/lib/formatters';
+import { useAuthStore } from '@/store/auth';
+import { isHrOrSuperAdmin } from '@/lib/permissions';
 import type { Activity, Company } from '@/types/crm';
 import { PageHeader } from '@/components/layout';
 import { Timeline, type TimelineItem } from '@/components/data';
@@ -16,6 +18,8 @@ const icons: Record<string, React.ReactNode> = {
 };
 
 export function ActivitiesPage() {
+  const user = useAuthStore((s) => s.user);
+  const canPickCompany = isHrOrSuperAdmin(user);
   const pushToast = useToastStore((s) => s.push);
   const [items, setItems] = useState<Activity[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -37,7 +41,7 @@ export function ActivitiesPage() {
     try {
       const [acts, comps] = await Promise.all([
         api.get<Activity[]>('/activities'),
-        api.get<Company[]>('/crm/companies'),
+        canPickCompany ? api.get<Company[]>('/crm/companies').catch(() => []) : Promise.resolve([]),
       ]);
       setItems(acts);
       setCompanies(comps);
@@ -46,7 +50,7 @@ export function ActivitiesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canPickCompany]);
 
   useEffect(() => {
     void loadData();
@@ -66,8 +70,8 @@ export function ActivitiesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Activities"
-        subtitle="Unified call, email, meeting, and note log with @mentions across all client accounts."
+        title="Activity Log"
+        subtitle="Unified standup check-ins, time ranges, verified commits, calls, meetings, and notes."
         actions={
           <Button size="sm" icon={<Plus size={14} />} onClick={() => setModalOpen(true)}>
             Log Activity

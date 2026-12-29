@@ -43,9 +43,11 @@ def list_activities(
     entity_type: Optional[str] = None,
     entity_id: Optional[int] = None,
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("activities.view")),
+    current_user: User = Depends(require_permission("activities.view")),
 ):
     q = db.query(Activity)
+    if resolve_user_role(current_user) == "user":
+        q = q.filter(Activity.actor_id == current_user.id)
     if company_id:
         q = q.filter(Activity.company_id == company_id)
     if entity_type:

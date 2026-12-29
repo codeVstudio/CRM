@@ -102,6 +102,7 @@ class Project(Base):
     budget = Column(Integer, default=0, nullable=True)
     actual_cost = Column(Integer, default=0, nullable=True)
     currency = Column(String, default="INR", nullable=True)
+    github_repo = Column(String, nullable=True)
     
     start_date = Column(DateTime(timezone=True), nullable=True)
     deadline = Column(DateTime(timezone=True), nullable=True)
@@ -786,6 +787,7 @@ class HrProfile(Base):
     department = Column(String, nullable=True)
     designation = Column(String, nullable=True)
     github_username = Column(String, nullable=True)
+    github_repo = Column(String, nullable=True)
     status = Column(String, default="active", nullable=False)  # active, onboarding, completed, inactive
     mentor_name = Column(String, nullable=True)
     assigned_project = Column(String, nullable=True)
@@ -953,6 +955,11 @@ class DailyWorkLog(Base):
     github_commits_json = Column(JSON, default=list, nullable=False)
     github_repo = Column(String, nullable=True)
     is_commit_verified = Column(Boolean, default=False, nullable=False)
+    task_id = Column(Integer, ForeignKey("tasks.id"), nullable=True, index=True)
+    start_time = Column(String, nullable=True)
+    end_time = Column(String, nullable=True)
+    duration_hours = Column(Float, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("User", foreign_keys=[user_id])
+    task = relationship("Task", foreign_keys=[task_id])

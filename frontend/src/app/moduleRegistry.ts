@@ -58,7 +58,6 @@ export const MODULE_REGISTRY: ModuleRegistryItem[] = [
   { id: 'daily-logs', label: 'Daily Standup', path: '/daily-standup', group: 'WORKSPACE', icon: GitCommitHorizontal, showInNav: true, keywords: 'daily log standup github commits verification' },
   { id: 'client-portal', label: 'Client Portal', path: '/portal', group: 'WORKSPACE', icon: Globe, showInNav: true, keywords: 'portal client view' },
   { id: 'calendar', label: 'Calendar', path: '/calendar', group: 'WORKSPACE', icon: Calendar, showInNav: true, keywords: 'meetings schedule deadlines' },
-  { id: 'timesheets', label: 'Timesheets', path: '/timesheets', group: 'WORKSPACE', icon: Clock, showInNav: true, keywords: 'time tracking hours billable log' },
   { id: 'notifications', label: 'Notifications', path: '/notifications', group: 'WORKSPACE', icon: Bell, showInNav: true, keywords: 'alerts inbox' },
 
   { id: 'leads', label: 'Leads', path: '/leads', group: 'CRM & PIPELINE', icon: Target, shortcut: 'G L', showInNav: true, keywords: 'inbound outbound scoring dedupe' },
@@ -102,7 +101,7 @@ export const MODULE_REGISTRY: ModuleRegistryItem[] = [
   { id: 'resources', label: 'Learning & Resources', path: '/resources', group: 'WORKSPACE', icon: BookOpen, showInNav: false, keywords: 'docs onboarding coding standards git guide' },
   { id: 'profile', label: 'My Profile', path: '/profile', group: 'WORKSPACE', icon: UserCircle, showInNav: false, keywords: 'profile account avatar phone' },
 
-  { id: 'team', label: 'Team & Capacity', path: '/team', group: 'ADMIN', icon: Users, showInNav: true, keywords: 'members utilization timesheets' },
+  { id: 'team', label: 'Team & Capacity', path: '/team', group: 'ADMIN', icon: Users, showInNav: true, keywords: 'members utilization capacity' },
   { id: 'admin', label: 'Admin & Security', path: '/users', group: 'ADMIN', icon: ShieldCheck, showInNav: true, keywords: 'rbac roles audit logs api keys' },
   { id: 'settings', label: 'Settings', path: '/settings', group: 'ADMIN', icon: Settings, showInNav: true, keywords: 'branding dim pipeline custom fields' },
 ];

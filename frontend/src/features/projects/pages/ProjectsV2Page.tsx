@@ -1,10 +1,10 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Clock, ExternalLink, Plus } from 'lucide-react';
+import { Clock, ExternalLink, Plus, Pencil, GitBranch } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatCurrency } from '@/lib/formatters';
 import { useAuthStore } from '@/store/auth';
-import { isFieldVisible } from '@/lib/permissions';
+import { isFieldVisible, isHrOrSuperAdmin } from '@/lib/permissions';
 import { useUiStore } from '@/store/ui';
 import { PageHeader } from '@/components/layout';
 import { DataTable, type DataTableColumn } from '@/components/data';
@@ -22,12 +22,14 @@ interface ProjectV2 {
   actual_cost: number;
   logged_hours: number;
   currency: string;
+  github_repo?: string | null;
 }
 
 export function ProjectsV2Page() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const showBudget = isFieldVisible(user, 'projects', 'internal_cost');
+  const canEditRepo = isHrOrSuperAdmin(user);
   const pushToast = useToastStore((s) => s.push);
   const addRecentItem = useUiStore((s) => s.addRecentItem);
 
@@ -35,6 +37,8 @@ export function ProjectsV2Page() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [timeTarget, setTimeTarget] = useState<ProjectV2 | null>(null);
+  const [editTarget, setEditTarget] = useState<ProjectV2 | null>(null);
+  const [repoDraft, setRepoDraft] = useState('');
   const [hours, setHours] = useState('4');
   const [notes, setNotes] = useState('');
 
@@ -65,6 +69,12 @@ export function ProjectsV2Page() {
         <div>
           <p className="font-semibold text-cv-text-primary">{p.title}</p>
           <p className="text-xs text-cv-text-muted">{p.company_name || 'Client'}</p>
+          {p.github_repo && (
+            <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-mono text-cv-primary">
+              <GitBranch size={11} />
+              {p.github_repo}
+            </span>
+          )}
         </div>
       ),
     },
@@ -107,6 +117,19 @@ export function ProjectsV2Page() {
       align: 'right',
       render: (p) => (
         <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          {canEditRepo && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Pencil size={13} />}
+              onClick={() => {
+                setEditTarget(p);
+                setRepoDraft(p.github_repo || '');
+              }}
+            >
+              Repo
+            </Button>
+          )}
           <Button size="sm" variant="outline" icon={<Clock size={13} />} onClick={() => setTimeTarget(p)}>
             Log Time
           </Button>
@@ -170,6 +193,40 @@ export function ProjectsV2Page() {
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="ghost" onClick={() => setTimeTarget(null)}>Cancel</Button>
             <Button type="submit">Log Time</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal isOpen={Boolean(editTarget)} onClose={() => setEditTarget(null)} title={`Assign GitHub Repository — ${editTarget?.title}`}>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!editTarget) return;
+            try {
+              await api.patch(`/projects-v2/${editTarget.id}`, {
+                github_repo: repoDraft.trim() || null,
+              });
+              setEditTarget(null);
+              pushToast({ title: 'Project GitHub repository updated', variant: 'success' });
+              void loadData();
+            } catch (err) {
+              pushToast({ title: err instanceof Error ? err.message : 'Failed to update repository', variant: 'error' });
+            }
+          }}
+          className="space-y-4"
+        >
+          <Input
+            label="GitHub Repository (owner/repo)"
+            value={repoDraft}
+            onChange={(e) => setRepoDraft(e.target.value)}
+            placeholder="codeVstudio/quran_bytes"
+          />
+          <p className="text-xs text-cv-text-muted">
+            Interns and employees assigned to this project will verify their Daily Standup commits against this repository.
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" onClick={() => setEditTarget(null)}>Cancel</Button>
+            <Button type="submit">Save Repository</Button>
           </div>
         </form>
       </Modal>
