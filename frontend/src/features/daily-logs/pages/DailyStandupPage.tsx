@@ -21,7 +21,6 @@ import { isHrOrSuperAdmin } from '@/lib/permissions';
 import { PageHeader } from '@/components/layout';
 import {
   Button,
-  Input,
   Select,
   Textarea,
   Badge,
@@ -53,6 +52,7 @@ interface StandupTaskOption {
 }
 
 interface StandupContextResponse {
+  today_date_ist?: string;
   github_username?: string | null;
   github_repo?: string | null;
   assigned_project?: string | null;
@@ -112,8 +112,28 @@ function getSlotMinutes(label: string): number | null {
   return match ? match.minutes : null;
 }
 
-function getTodayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+function getTodayISTISO(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const y = parts.find((p) => p.type === 'year')?.value || '2026';
+  const m = parts.find((p) => p.type === 'month')?.value || '01';
+  const d = parts.find((p) => p.type === 'day')?.value || '01';
+  return `${y}-${m}-${d}`;
+}
+
+function formatDisplayDateIST(isoDate: string): string {
+  const parsed = new Date(`${isoDate}T00:00:00+05:30`);
+  if (Number.isNaN(parsed.getTime())) return isoDate;
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(parsed);
 }
 
 export function DailyStandupPage() {
@@ -128,9 +148,7 @@ export function DailyStandupPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Step 1 — Repo & Commit Verification
-  const [logDate, setLogDate] = useState(getTodayISO());
-  const [githubUsername, setGithubUsername] = useState('');
+  // Step 1 — Locked Repo, Date (IST), GitHub Username & Commit Verification
   const [checkingGithub, setCheckingGithub] = useState(false);
   const [githubResult, setGithubResult] = useState<GitHubCheckResponse | null>(null);
 
@@ -148,7 +166,10 @@ export function DailyStandupPage() {
 
   const assignedRepo = context?.github_repo || '';
   const assignedProject = context?.assigned_project || '';
+  const assignedUsername = context?.github_username || '';
+  const todayDateIST = context?.today_date_ist || getTodayISTISO();
   const isVerified = Boolean(githubResult?.verified);
+  const canVerify = Boolean(assignedRepo && assignedUsername);
 
   const durationHours = useMemo(() => {
     const startMins = getSlotMinutes(startTime);
@@ -162,7 +183,6 @@ export function DailyStandupPage() {
     try {
       const res = await api.get<StandupContextResponse>('/daily-logs/my-context');
       setContext(res);
-      if (res.github_username) setGithubUsername(res.github_username);
       if (res.tasks.length > 0) {
         setSelectedTaskId((prev) =>
           prev && res.tasks.some((t) => String(t.id) === prev) ? prev : String(res.tasks[0].id)
@@ -195,9 +215,9 @@ export function DailyStandupPage() {
   }, [loadContext, loadLogs]);
 
   const handleVerifyGithub = async () => {
-    if (!assignedRepo) {
+    if (!assignedRepo || !assignedUsername) {
       pushToast({
-        title: 'No GitHub repository assigned yet. Ask HR or a Co-Founder to assign one.',
+        title: 'Both GitHub Repository and Username must be assigned by HR / Co-Founder before verifying.',
         variant: 'error',
       });
       return;
@@ -206,14 +226,11 @@ export function DailyStandupPage() {
     try {
       const params = new URLSearchParams({
         repo: assignedRepo,
-        date: logDate,
+        date: todayDateIST,
+        github_username: assignedUsername,
       });
-      if (githubUsername.trim()) {
-        params.set('github_username', githubUsername.trim().replace(/^@/, ''));
-      }
       const res = await api.get<GitHubCheckResponse>(`/daily-logs/github-check?${params.toString()}`);
       setGithubResult(res);
-      setGithubUsername(res.github_username);
       if (res.verified) {
         pushToast({
           title: `Verified ${res.count} commit${res.count === 1 ? '' : 's'} in ${res.repo}. Step 2 unlocked!`,
@@ -250,12 +267,9 @@ export function DailyStandupPage() {
     setSubmitting(true);
     try {
       await api.post<DailyWorkLogRow>('/daily-logs', {
-        log_date: logDate,
         summary_today: summaryToday.trim(),
         blockers: blockers.trim() || null,
         plan_tomorrow: planTomorrow.trim() || null,
-        github_repo: assignedRepo || null,
-        github_username: githubUsername.trim().replace(/^@/, '') || null,
         github_commits: githubResult?.commits || [],
         task_id: selectedTaskId ? Number(selectedTaskId) : null,
         start_time: startTime,
@@ -381,37 +395,51 @@ export function DailyStandupPage() {
                 </div>
               </div>
 
-              {!assignedRepo && (
+              {(!assignedRepo || !assignedUsername) && (
                 <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-cv-warning-light/60 border border-cv-warning/30 text-xs text-cv-text-primary">
                   <AlertTriangle size={16} className="text-cv-warning shrink-0 mt-0.5" />
                   <span>
-                    No GitHub repository is assigned to your project or HR profile yet. Ask a Co-Founder or HR to set your repository under{' '}
-                    <strong>Projects</strong> or <strong>HR → Interns/Employees</strong>.
+                    {!assignedRepo && !assignedUsername
+                      ? 'Pending GitHub repository and username assignment by HR / Co-Founder.'
+                      : !assignedRepo
+                        ? 'Pending GitHub repository assignment by HR / Co-Founder.'
+                        : 'Pending GitHub username assignment by HR / Co-Founder.'}{' '}
+                    Ask a Co-Founder or HR to update your profile under <strong>Projects</strong> or <strong>HR → Interns/Employees</strong>.
                   </span>
                 </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
-                <Input
-                  label="Date (IST)"
-                  type="date"
-                  required
-                  value={logDate}
-                  onChange={(e) => {
-                    setLogDate(e.target.value);
-                    setGithubResult(null);
-                  }}
-                />
-                <Input
-                  label="GitHub Username"
-                  placeholder="e.g. octocat"
-                  value={githubUsername}
-                  onChange={(e) => setGithubUsername(e.target.value)}
-                />
+                <div className="p-3.5 rounded-2xl border border-cv-border bg-cv-surface-subtle flex items-center gap-3">
+                  <CalendarDays size={16} className="text-cv-primary shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[10px] uppercase tracking-wider text-cv-text-muted flex items-center gap-1">
+                      <Lock size={10} />
+                      Date (IST · Locked)
+                    </p>
+                    <p className="text-sm font-semibold text-cv-text-primary font-mono">
+                      {formatDisplayDateIST(todayDateIST)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl border border-cv-border bg-cv-surface-subtle flex items-center gap-3">
+                  <UserCheck size={16} className="text-cv-primary shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[10px] uppercase tracking-wider text-cv-text-muted flex items-center gap-1">
+                      <Lock size={10} />
+                      GitHub Username (Locked)
+                    </p>
+                    <p className="text-sm font-semibold text-cv-text-primary font-mono truncate">
+                      {assignedUsername ? `@${assignedUsername}` : 'Pending assignment'}
+                    </p>
+                  </div>
+                </div>
+
                 <Button
                   type="button"
                   loading={checkingGithub}
-                  disabled={!assignedRepo}
+                  disabled={!canVerify}
                   icon={<GitCommitHorizontal size={15} />}
                   onClick={() => void handleVerifyGithub()}
                 >

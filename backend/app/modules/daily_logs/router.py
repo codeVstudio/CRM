@@ -177,6 +177,7 @@ def get_my_standup_context(
     )
 
     return {
+        "today_date_ist": datetime.now(_IST).strftime("%Y-%m-%d"),
         "github_username": gh_username,
         "github_repo": repo,
         "assigned_project": proj.name if proj else (prof.assigned_project if prof else None),
@@ -245,7 +246,7 @@ def check_github_commits(
 ):
     _, _, assigned_repo = _resolve_assigned_project_and_repo(db, current_user)
     role = resolve_user_role(current_user)
-    repo_clean = (assigned_repo if role == "user" and assigned_repo else (repo or assigned_repo or "")).strip()
+    repo_clean = (assigned_repo if role == "user" else (repo or assigned_repo or "")).strip()
 
     if not repo_clean or not _REPO_PATTERN.match(repo_clean):
         raise HTTPException(
@@ -253,21 +254,25 @@ def check_github_commits(
             detail="No valid GitHub repository assigned (expected owner/repo). Ask HR or a Co-Founder to assign your repository.",
         )
 
-    target_date = (date or datetime.now(_IST).strftime("%Y-%m-%d")).strip()
-    override = (github_username or username or "").strip().lstrip("@")
-    gh_user = override or _resolve_github_username(db, current_user)
-    if not gh_user:
-        raise HTTPException(
-            status_code=400,
-            detail="No GitHub username linked. Enter your GitHub username to verify commits.",
-        )
-
-    if override and not current_user.github_username:
-        current_user.github_username = override
-        prof = db.query(HrProfile).filter(HrProfile.user_id == current_user.id).first()
-        if prof and not prof.github_username:
-            prof.github_username = override
-        db.commit()
+    # Anti-spoofing: for user accounts, always enforce server IST date & DB-linked GitHub username
+    today_ist = datetime.now(_IST).strftime("%Y-%m-%d")
+    if role == "user":
+        target_date = today_ist
+        gh_user = _resolve_github_username(db, current_user)
+        if not gh_user:
+            raise HTTPException(
+                status_code=400,
+                detail="No GitHub username assigned to your account. Ask HR or a Co-Founder to link your GitHub username.",
+            )
+    else:
+        target_date = (date or today_ist).strip()
+        override = (github_username or username or "").strip().lstrip("@")
+        gh_user = override or _resolve_github_username(db, current_user)
+        if not gh_user:
+            raise HTTPException(
+                status_code=400,
+                detail="No GitHub username linked. Enter your GitHub username to verify commits.",
+            )
 
     try:
         commits = _fetch_repo_commits_for_date(repo_clean, gh_user, target_date)
@@ -310,12 +315,15 @@ def create_daily_log(
     db: Session = Depends(get_db),
     current_user: User = Depends(deps.get_current_active_user),
 ):
-    log_date = (payload.log_date or datetime.now(_IST).strftime("%Y-%m-%d")).strip()
+    role = resolve_user_role(current_user)
+    today_ist = datetime.now(_IST).strftime("%Y-%m-%d")
+    log_date = today_ist if role == "user" else (payload.log_date or today_ist).strip()
     summary = payload.summary_today.strip()
     if not summary:
         raise HTTPException(status_code=400, detail="Daily summary is required.")
 
-    if payload.github_username and payload.github_username.strip():
+    # Only HR / Co-Founders may update github_username via this payload; user accounts are strictly locked to DB value
+    if role != "user" and payload.github_username and payload.github_username.strip():
         handle = payload.github_username.strip().lstrip("@")
         current_user.github_username = handle
         prof = db.query(HrProfile).filter(HrProfile.user_id == current_user.id).first()
@@ -323,10 +331,9 @@ def create_daily_log(
             prof.github_username = handle
 
     assigned_proj, _, assigned_repo = _resolve_assigned_project_and_repo(db, current_user)
-    role = resolve_user_role(current_user)
     repo_val = (
         assigned_repo
-        if role == "user" and assigned_repo
+        if role == "user"
         else ((payload.github_repo or assigned_repo or "").strip() or None)
     )
 
