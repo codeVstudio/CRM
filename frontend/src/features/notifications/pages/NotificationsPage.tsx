@@ -133,31 +133,73 @@ export function NotificationsPage() {
         description="Choose how and when you receive workspace alerts."
       >
         <div className="space-y-4">
-          <Switch
-            label="In-App Alerts"
-            checked={prefs.in_app}
-            onChange={(v) => void updatePref('in_app', v)}
-          />
-          <Switch
-            label="Daily Email Digest"
-            checked={prefs.email_digest}
-            onChange={(v) => void updatePref('email_digest', v)}
-          />
-          {canSeeBusinessAlerts && (
-            <>
-              <Switch
-                label="Deal At-Risk Alerts"
-                checked={prefs.deal_alerts}
-                onChange={(v) => void updatePref('deal_alerts', v)}
-              />
-              <Switch
-                label="Invoice Due Alerts"
-                checked={prefs.invoice_alerts}
-                onChange={(v) => void updatePref('invoice_alerts', v)}
-              />
-            </>
-          )}
-          <div className="flex justify-end pt-2">
+          <div className="flex flex-col divide-y divide-cv-border">
+            <div className="flex items-center justify-between gap-4 py-3.5">
+              <div className="min-w-0">
+                <p className="font-medium text-sm text-cv-text-primary">In-App Alerts</p>
+                <p className="text-xs text-cv-text-muted">
+                  Show real-time alerts in the bell menu and Notifications Center.
+                </p>
+              </div>
+              <div className="shrink-0">
+                <Switch
+                  checked={prefs.in_app}
+                  onChange={(v) => void updatePref('in_app', v)}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-4 py-3.5">
+              <div className="min-w-0">
+                <p className="font-medium text-sm text-cv-text-primary">Daily Email Digest</p>
+                <p className="text-xs text-cv-text-muted">
+                  Receive a daily summary of pending tasks and updates.
+                </p>
+              </div>
+              <div className="shrink-0">
+                <Switch
+                  checked={prefs.email_digest}
+                  onChange={(v) => void updatePref('email_digest', v)}
+                />
+              </div>
+            </div>
+
+            {canSeeBusinessAlerts && (
+              <>
+                <div className="flex items-center justify-between gap-4 py-3.5">
+                  <div className="min-w-0">
+                    <p className="font-medium text-sm text-cv-text-primary">Deal At-Risk Alerts</p>
+                    <p className="text-xs text-cv-text-muted">
+                      Notify when a pipeline deal has no recent activity.
+                    </p>
+                  </div>
+                  <div className="shrink-0">
+                    <Switch
+                      checked={prefs.deal_alerts}
+                      onChange={(v) => void updatePref('deal_alerts', v)}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 py-3.5">
+                  <div className="min-w-0">
+                    <p className="font-medium text-sm text-cv-text-primary">Invoice Due Alerts</p>
+                    <p className="text-xs text-cv-text-muted">
+                      Notify ahead of upcoming or overdue client invoices.
+                    </p>
+                  </div>
+                  <div className="shrink-0">
+                    <Switch
+                      checked={prefs.invoice_alerts}
+                      onChange={(v) => void updatePref('invoice_alerts', v)}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="flex justify-end pt-2 border-t border-cv-border">
             <Button type="button" variant="outline" size="sm" onClick={() => setPrefsOpen(false)}>
               Done
             </Button>
