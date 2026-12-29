@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.db.database import get_db
-from app.db.models import User, HrProfile, DailyWorkLog, Project, Task, Activity
+from app.db.models import User, HrProfile, DailyWorkLog, Project, Task, Activity, TimeEntry
 from app.api import deps
 from app.core.config import settings
 from app.shared.rbac import resolve_user_role
@@ -418,6 +418,29 @@ def create_daily_log(
     )
     db.add(activity)
 
+    # Also auto-sync a structured TimeEntry when linked to a project with valid hours
+    if linked_project_id and duration and duration > 0:
+        try:
+            log_dt = datetime.strptime(log_date, "%Y-%m-%d").replace(tzinfo=_IST)
+        except ValueError:
+            log_dt = datetime.now(_IST)
+        te_notes = f"[Daily Standup] {summary}"
+        if start_time and end_time:
+            te_notes = f"[Daily Standup {start_time} – {end_time}] {summary}"
+        if sha_list:
+            te_notes += f" [{sha_list}]"
+        db.add(
+            TimeEntry(
+                project_id=linked_project_id,
+                task_id=task_obj.id if task_obj else None,
+                user_id=current_user.id,
+                hours=duration,
+                billable=True,
+                notes=te_notes,
+                logged_date=log_dt.astimezone(timezone.utc),
+            )
+        )
+
     db.commit()
     db.refresh(entry)
     return {
@@ -466,7 +489,15 @@ def list_daily_logs(
         if user_ids
         else {}
     )
-    tasks_map = {t.id: t.title for t in db.query(Task.id, Task.title).filter(Task.id.in_(task_ids)).all()} if task_ids else {}
+    tasks_rows = db.query(Task.id, Task.title, Task.project_id).filter(Task.id.in_(task_ids)).all() if task_ids else []
+    tasks_map = {t.id: t.title for t in tasks_rows}
+    task_proj_map = {t.id: t.project_id for t in tasks_rows if t.project_id}
+    proj_ids = set(task_proj_map.values())
+    projs_map = (
+        {pr.id: pr.name for pr in db.query(Project.id, Project.name).filter(Project.id.in_(proj_ids)).all()}
+        if proj_ids
+        else {}
+    )
 
     out = []
     for r in rows:
@@ -483,6 +514,9 @@ def list_daily_logs(
         else:
             display_role = "Employee"
 
+        pid = task_proj_map.get(r.task_id) if r.task_id else None
+        proj_name = (projs_map.get(pid) if pid else None) or (p.assigned_project if p else None)
+
         out.append(
             {
                 "id": r.id,
@@ -492,6 +526,8 @@ def list_daily_logs(
                 "display_role": display_role,
                 "github_username": (u.github_username if u else None) or (p.github_username if p else None),
                 "github_repo": r.github_repo,
+                "project_id": pid,
+                "project_name": proj_name,
                 "task_id": r.task_id,
                 "task_title": tasks_map.get(r.task_id) if r.task_id else None,
                 "start_time": r.start_time,
