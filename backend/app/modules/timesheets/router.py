@@ -12,6 +12,7 @@ from app.shared.rbac import (
     resolve_user_role,
     has_permission,
     require_permission,
+    require_hr_or_super_admin,
 )
 
 router = APIRouter()
@@ -131,7 +132,7 @@ def list_timesheets(
 def create_timesheet_entry(
     payload: TimesheetCreatePayload,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("timesheets.create")),
+    current_user: User = Depends(require_hr_or_super_admin),
 ):
     proj = db.query(Project).filter(Project.id == payload.project_id).first()
     if not proj:

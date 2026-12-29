@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { api, apiUrl } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
-import { isHrOrSuperAdmin } from '@/lib/permissions';
+import { isHrOrSuperAdmin, resolveRole } from '@/lib/permissions';
 import type { Activity, Company } from '@/types/crm';
 import { PageHeader } from '@/components/layout';
 import { DataTable, type DataTableColumn } from '@/components/data';
@@ -150,6 +150,7 @@ export function ActivitiesPage() {
   const currentUser = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.token);
   const canViewAll = isHrOrSuperAdmin(currentUser);
+  const canManage = resolveRole(currentUser) !== 'user';
 
   const [standups, setStandups] = useState<DailyWorkLogRow[]>([]);
   const [timesheets, setTimesheets] = useState<TimesheetEntry[]>([]);
@@ -559,7 +560,7 @@ export function ActivitiesPage() {
       header: '',
       align: 'right',
       render: (r) =>
-        r.rawTimesheet && (canViewAll || r.userId === currentUser?.id) ? (
+        canManage && r.rawTimesheet ? (
           <div className="inline-flex items-center gap-1">
             <Button
               size="sm"
@@ -608,20 +609,24 @@ export function ActivitiesPage() {
             >
               Refresh
             </Button>
-            <Button size="sm" icon={<Plus size={14} />} onClick={openCreateModal}>
-              Log Activity / Time
-            </Button>
+            {canManage && (
+              <Button size="sm" icon={<Plus size={14} />} onClick={openCreateModal}>
+                Log Activity / Time
+              </Button>
+            )}
           </div>
         }
       />
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className={canManage ? 'grid grid-cols-2 lg:grid-cols-5 gap-4' : 'grid grid-cols-2 lg:grid-cols-4 gap-4'}>
         <StatCard label="Hours Today" value={`${kpis.todayHrs} hrs`} loading={loading} />
         <StatCard label="This Week (7d)" value={`${kpis.weekHrs} hrs`} loading={loading} />
         <StatCard label="This Month (30d)" value={`${kpis.monthHrs} hrs`} loading={loading} />
         <StatCard label="Verified Standups" value={kpis.verifiedStandups} loading={loading} />
-        <StatCard label="Billable Hours" value={`${kpis.billableHrs} hrs`} loading={loading} />
+        {canManage && (
+          <StatCard label="Billable Hours" value={`${kpis.billableHrs} hrs`} loading={loading} />
+        )}
       </div>
 
       {/* Filter Bar */}
@@ -681,9 +686,13 @@ export function ActivitiesPage() {
           <EmptyState
             icon={<Clock size={26} />}
             title="No activity or time entries yet"
-            description="Submit a Daily Standup to auto-sync your hours & verified commits here, or click Log Activity / Time."
-            actionText="Log Activity / Time"
-            onAction={openCreateModal}
+            description={
+              canManage
+                ? 'Submit a Daily Standup to auto-sync hours & verified commits here, or click Log Activity / Time.'
+                : 'Your Activity Log populates automatically when you submit a verified Daily Standup.'
+            }
+            actionText={canManage ? 'Log Activity / Time' : undefined}
+            onAction={canManage ? openCreateModal : undefined}
           />
         </div>
       ) : (
@@ -695,7 +704,8 @@ export function ActivitiesPage() {
         />
       )}
 
-      {/* Log Activity / Time Modal */}
+      {/* Log Activity / Time Modal (HR / Super Admin only) */}
+      {canManage && (
       <Modal
         isOpen={modalOpen}
         onClose={() => {
@@ -836,7 +846,9 @@ export function ActivitiesPage() {
           </div>
         </form>
       </Modal>
+      )}
 
+      {canManage && (
       <ConfirmDialog
         open={Boolean(deletingEntry)}
         title="Delete time entry?"
@@ -859,6 +871,7 @@ export function ActivitiesPage() {
           }
         }}
       />
+      )}
     </div>
   );
 }

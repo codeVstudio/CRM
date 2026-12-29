@@ -7,7 +7,7 @@ from app.db.database import get_db
 from app.db.models import Activity, Task, Deal, User
 from app.api import deps
 from app.shared.audit import record_audit_log
-from app.shared.rbac import require_permission, resolve_user_role
+from app.shared.rbac import require_permission, require_hr_or_super_admin, resolve_user_role
 
 router = APIRouter()
 
@@ -79,7 +79,7 @@ def list_activities(
 def create_activity(
     payload: ActivityPayload,
     db: Session = Depends(get_db),
-    user: User = Depends(require_permission("activities.create")),
+    user: User = Depends(require_hr_or_super_admin),
 ):
     act = Activity(**payload.model_dump(), actor_id=user.id)
     db.add(act)
