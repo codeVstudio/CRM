@@ -10,6 +10,7 @@ export interface User {
   role_id?: number | null;
   role_name?: string | null;
   display_role?: string | null;
+  person_type?: 'intern' | 'employee' | null;
   designation?: string | null;
   department?: string | null;
   hierarchy_level?: number;

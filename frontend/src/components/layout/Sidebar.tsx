@@ -1,13 +1,25 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { PanelLeftClose, PanelLeftOpen, LogOut, X, Clock, ChevronUp, Search } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, LogOut, X, Clock, ChevronUp, Search, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
 import { useUiStore } from '@/store/ui';
 import { MODULE_REGISTRY, type NavGroupKey } from '@/app/moduleRegistry';
-import { canAccessModule, getRoleDisplayLabel, hasPermission, isAdminOrSuperAdmin } from '@/lib/permissions';
+import {
+  canAccessModule,
+  getRoleDisplayLabel,
+  hasPermission,
+  isAdminOrSuperAdmin,
+  isInternUser,
+  resolveRole,
+} from '@/lib/permissions';
 import { Logo } from '@/components/brand';
 import { Avatar } from '@/components/ui/Avatar';
+
+interface NavSection {
+  title: string;
+  items: Array<{ id: string; label: string; path: string; icon: LucideIcon }>;
+}
 
 const GROUP_ORDER: NavGroupKey[] = [
   'WORKSPACE',
@@ -17,6 +29,51 @@ const GROUP_ORDER: NavGroupKey[] = [
   'AUTOMATION',
   'ADMIN',
 ];
+
+function getUserSections(isIntern: boolean): NavSection[] {
+  const byId = (id: string) => MODULE_REGISTRY.find((m) => m.id === id)!;
+  return [
+    {
+      title: 'OVERVIEW',
+      items: [
+        { id: 'home', label: 'Dashboard', path: '/', icon: byId('home').icon },
+        { id: 'notifications', label: 'Notifications', path: '/notifications', icon: byId('notifications').icon },
+        { id: 'calendar', label: 'Calendar', path: '/calendar', icon: byId('calendar').icon },
+      ],
+    },
+    {
+      title: 'MY WORK',
+      items: [
+        { id: 'daily-logs', label: 'Daily Standup', path: '/daily-standup', icon: byId('daily-logs').icon },
+        { id: 'tasks', label: 'My Tasks', path: '/tasks', icon: byId('tasks').icon },
+        { id: 'projects', label: 'My Projects', path: '/projects', icon: byId('projects').icon },
+        { id: 'timesheets', label: 'Timesheets', path: '/timesheets', icon: byId('timesheets').icon },
+        { id: 'activities', label: 'Activity Log', path: '/activities', icon: byId('activities').icon },
+        { id: 'messages', label: 'Messages', path: '/messages', icon: byId('messages').icon },
+        { id: 'files', label: 'Files & Documents', path: '/files', icon: byId('files').icon },
+      ],
+    },
+    {
+      title: isIntern ? 'MY INTERNSHIP' : 'MY HR & GROWTH',
+      items: [
+        { id: 'my-attendance', label: 'Attendance', path: '/my-attendance', icon: byId('my-attendance').icon },
+        { id: 'my-leave', label: 'Leave Requests', path: '/my-leave', icon: byId('my-leave').icon },
+        ...(isIntern
+          ? [{ id: 'my-progress', label: 'Internship Progress', path: '/my-progress', icon: byId('my-progress').icon }]
+          : []),
+        { id: 'my-performance', label: 'Performance & Feedback', path: '/my-performance', icon: byId('my-performance').icon },
+        { id: 'resources', label: 'Learning & Resources', path: '/resources', icon: byId('resources').icon },
+      ],
+    },
+    {
+      title: 'ACCOUNT',
+      items: [
+        { id: 'profile', label: 'My Profile', path: '/profile', icon: byId('profile').icon },
+        { id: 'settings', label: 'Settings', path: '/settings', icon: byId('settings').icon },
+      ],
+    },
+  ];
+}
 
 export function Sidebar({
   mobileOpen,
@@ -73,12 +130,25 @@ export function Sidebar({
   }, [userMenuOpen]);
 
   if (!user) return null;
+  const role = resolveRole(user);
+  const isStandardUser = role === 'user';
+  const isIntern = isInternUser(user);
   const roleLabel = getRoleDisplayLabel(user);
-  const canOpenSettings = isAdminOrSuperAdmin(user) || hasPermission(user, 'settings.view');
+  const canOpenSettings = isStandardUser || isAdminOrSuperAdmin(user) || hasPermission(user, 'settings.view');
 
-  const visibleModules = MODULE_REGISTRY.filter(
-    (m) => m.showInNav && canAccessModule(user, m.id)
-  );
+  const navSections: NavSection[] = isStandardUser
+    ? getUserSections(isIntern)
+    : GROUP_ORDER.map((group) => ({
+        title: group,
+        items: MODULE_REGISTRY.filter(
+          (m) => m.showInNav && m.group === group && canAccessModule(user, m.id)
+        ).map((m) => ({
+          id: m.id,
+          label: m.label,
+          path: m.path,
+          icon: m.icon,
+        })),
+      })).filter((s) => s.items.length > 0);
 
   const go = (path: string) => {
     navigate(path);
@@ -214,53 +284,49 @@ export function Sidebar({
             </div>
           )}
 
-          {GROUP_ORDER.map((group) => {
-            const items = visibleModules.filter((m) => m.group === group);
-            if (items.length === 0) return null;
-            return (
-              <div key={group} className="space-y-1">
-                {!sidebarCollapsed && (
-                  <div className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-cv-text-muted">
-                    {group}
-                  </div>
-                )}
-                {items.map((item) => {
-                  const Icon = item.icon;
-                  const active =
-                    item.path === '/' || item.path === '/hr' || item.path === '/clients'
-                      ? location.pathname === item.path
-                      : location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => go(item.path)}
-                      onMouseEnter={(e) => {
-                        if (!sidebarCollapsed) return;
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        setHoveredNav({
-                          label: item.label,
-                          top: rect.top + rect.height / 2,
-                          left: rect.right + 10,
-                        });
-                      }}
-                      onMouseLeave={() => setHoveredNav(null)}
-                      className={cn(
-                        'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-sm font-medium transition-all duration-150 cursor-pointer',
-                        sidebarCollapsed && 'justify-center px-0',
-                        active
-                          ? 'bg-cv-primary-light text-cv-primary border border-cv-primary-border dark:bg-[#1d3b66]/70 dark:text-[#93c5fd] dark:border-[#60a5fa]/45 font-semibold'
-                          : 'text-cv-text-secondary hover:bg-cv-surface-hover hover:text-cv-text-primary border border-transparent'
-                      )}
-                    >
-                      <Icon size={17} className="shrink-0" />
-                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })}
+          {navSections.map((section) => (
+            <div key={section.title} className="space-y-1">
+              {!sidebarCollapsed && (
+                <div className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-cv-text-muted">
+                  {section.title}
+                </div>
+              )}
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                const active =
+                  item.path === '/' || item.path === '/hr' || item.path === '/clients'
+                    ? location.pathname === item.path
+                    : location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => go(item.path)}
+                    onMouseEnter={(e) => {
+                      if (!sidebarCollapsed) return;
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setHoveredNav({
+                        label: item.label,
+                        top: rect.top + rect.height / 2,
+                        left: rect.right + 10,
+                      });
+                    }}
+                    onMouseLeave={() => setHoveredNav(null)}
+                    className={cn(
+                      'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-sm font-medium transition-all duration-150 cursor-pointer',
+                      sidebarCollapsed && 'justify-center px-0',
+                      active
+                        ? 'bg-cv-primary-light text-cv-primary border border-cv-primary-border dark:bg-[#1d3b66]/70 dark:text-[#93c5fd] dark:border-[#60a5fa]/45 font-semibold'
+                        : 'text-cv-text-secondary hover:bg-cv-surface-hover hover:text-cv-text-primary border border-transparent'
+                    )}
+                  >
+                    <Icon size={17} className="shrink-0" />
+                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {sidebarCollapsed && hoveredNav && (

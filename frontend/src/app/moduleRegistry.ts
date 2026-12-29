@@ -35,6 +35,8 @@ import {
   FileBarChart2,
   LayoutDashboard,
   GitCommitHorizontal,
+  BookOpen,
+  UserCircle,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -91,6 +93,14 @@ export const MODULE_REGISTRY: ModuleRegistryItem[] = [
   { id: 'hr-performance', label: 'Performance', path: '/hr/performance', group: 'HR WORKSPACE', icon: Award, showInNav: true, keywords: 'evaluations ratings reviews' },
   { id: 'hr-progress', label: 'Intern Progress', path: '/hr/internship-progress', group: 'HR WORKSPACE', icon: TrendingUp, showInNav: true, keywords: 'milestones mentor feedback' },
   { id: 'hr-reports', label: 'HR Reports', path: '/hr/reports', group: 'HR WORKSPACE', icon: FileBarChart2, showInNav: true, keywords: 'hr analytics reports' },
+
+  // Self-service modules rendered inside the tailored Intern/Employee sidebar
+  { id: 'my-attendance', label: 'Attendance', path: '/my-attendance', group: 'WORKSPACE', icon: Clock, showInNav: false, keywords: 'clock in out attendance log' },
+  { id: 'my-leave', label: 'Leave Requests', path: '/my-leave', group: 'WORKSPACE', icon: CalendarOff, showInNav: false, keywords: 'sick casual exam leave apply' },
+  { id: 'my-progress', label: 'Internship Progress', path: '/my-progress', group: 'WORKSPACE', icon: TrendingUp, showInNav: false, keywords: 'milestones mentor weekly progress' },
+  { id: 'my-performance', label: 'Performance & Feedback', path: '/my-performance', group: 'WORKSPACE', icon: Award, showInNav: false, keywords: 'evaluations feedback ratings' },
+  { id: 'resources', label: 'Learning & Resources', path: '/resources', group: 'WORKSPACE', icon: BookOpen, showInNav: false, keywords: 'docs onboarding coding standards git guide' },
+  { id: 'profile', label: 'My Profile', path: '/profile', group: 'WORKSPACE', icon: UserCircle, showInNav: false, keywords: 'profile account avatar phone' },
 
   { id: 'team', label: 'Team & Capacity', path: '/team', group: 'ADMIN', icon: Users, showInNav: true, keywords: 'members utilization timesheets' },
   { id: 'admin', label: 'Admin & Security', path: '/users', group: 'ADMIN', icon: ShieldCheck, showInNav: true, keywords: 'rbac roles audit logs api keys' },

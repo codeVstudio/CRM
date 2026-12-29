@@ -1,7 +1,8 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, EmailStr
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.db.database import get_db
 from app.db.models import (
@@ -14,11 +15,13 @@ from app.db.models import (
     HrEvaluation,
     HrInternshipProgress,
 )
+from app.api import deps
 from app.core import security
 from app.shared.rbac import require_hr_or_super_admin
 from app.shared.audit import record_audit_log
 
 router = APIRouter()
+_IST = timezone(timedelta(hours=5, minutes=30))
 
 
 # --- Schemas ---
@@ -781,3 +784,303 @@ def hr_reports(
         avg_rating = round(sum(r.rating for r in rows) / len(rows), 2) if rows else 0
         return {"report": "performance", "total": len(rows), "average_rating": avg_rating}
     raise HTTPException(status_code=404, detail=f"Unknown report type: {report_type}")
+
+
+# ==============================================================================
+# SELF-SERVICE ENDPOINTS (strictly scoped to current_user's own HrProfile)
+# ==============================================================================
+
+class SelfLeaveCreate(BaseModel):
+    leave_type: str = "casual"  # sick | casual | exam | personal
+    start_date: str
+    end_date: str
+    reason: Optional[str] = None
+
+
+class SelfProgressCreate(BaseModel):
+    milestone_title: str
+    task_completion_pct: int = 0
+    notes: Optional[str] = None
+    status: str = "in_progress"
+    review_date: Optional[str] = None
+
+
+class SelfAttendanceNote(BaseModel):
+    notes: Optional[str] = None
+
+
+def _get_own_hr_profile(db: Session, current_user: User) -> Optional[HrProfile]:
+    prof = db.query(HrProfile).filter(HrProfile.user_id == current_user.id).first()
+    if prof:
+        return prof
+    # Link unlinked HrProfile by matching email only if user_id is still NULL
+    by_email = (
+        db.query(HrProfile)
+        .filter(
+            HrProfile.user_id.is_(None),
+            func.lower(HrProfile.email) == current_user.email.strip().lower(),
+        )
+        .first()
+    )
+    if by_email:
+        by_email.user_id = current_user.id
+        db.commit()
+        db.refresh(by_email)
+        return by_email
+    return None
+
+
+def _serialize_own_profile(prof: Optional[HrProfile]) -> Optional[dict]:
+    if not prof:
+        return None
+    return {
+        "id": prof.id,
+        "person_type": prof.person_type,
+        "full_name": prof.full_name,
+        "email": prof.email,
+        "department": prof.department,
+        "designation": prof.designation,
+        "status": prof.status,
+        "mentor_name": prof.mentor_name,
+        "assigned_project": prof.assigned_project,
+        "start_date": prof.start_date,
+        "end_date": prof.end_date,
+    }
+
+
+def _today_ist() -> tuple[str, str]:
+    now_ist = datetime.now(_IST)
+    return now_ist.strftime("%Y-%m-%d"), now_ist.strftime("%H:%M")
+
+
+@router.get("/my-attendance")
+def get_my_attendance(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    prof = _get_own_hr_profile(db, current_user)
+    today_str, _ = _today_ist()
+    if not prof:
+        return {"profile": None, "today_date": today_str, "today": None, "records": []}
+    records = (
+        db.query(HrAttendanceRecord)
+        .filter(HrAttendanceRecord.profile_id == prof.id)
+        .order_by(HrAttendanceRecord.attendance_date.desc(), HrAttendanceRecord.id.desc())
+        .limit(90)
+        .all()
+    )
+    today_rec = next((r for r in records if r.attendance_date == today_str), None)
+    return {
+        "profile": _serialize_own_profile(prof),
+        "today_date": today_str,
+        "today": today_rec,
+        "records": records,
+    }
+
+
+@router.post("/my-attendance/check-in")
+def my_attendance_check_in(
+    payload: Optional[SelfAttendanceNote] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    prof = _get_own_hr_profile(db, current_user)
+    if not prof:
+        raise HTTPException(
+            status_code=404,
+            detail="No HR profile linked to your account yet. Please contact HR.",
+        )
+    today_str, time_str = _today_ist()
+    existing = (
+        db.query(HrAttendanceRecord)
+        .filter(HrAttendanceRecord.profile_id == prof.id, HrAttendanceRecord.attendance_date == today_str)
+        .first()
+    )
+    if existing:
+        if existing.check_in:
+            return existing
+        existing.check_in = time_str
+        existing.status = "present"
+        if payload and payload.notes:
+            existing.notes = payload.notes.strip()
+        db.commit()
+        db.refresh(existing)
+        return existing
+
+    rec = HrAttendanceRecord(
+        profile_id=prof.id,
+        attendance_date=today_str,
+        status="present",
+        check_in=time_str,
+        notes=(payload.notes.strip() if payload and payload.notes else None),
+        recorded_by=current_user.id,
+    )
+    db.add(rec)
+    record_audit_log(db, actor_id=current_user.id, action="self_check_in", entity_type="hr_attendance", entity_id=prof.id)
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+@router.post("/my-attendance/check-out")
+def my_attendance_check_out(
+    payload: Optional[SelfAttendanceNote] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    prof = _get_own_hr_profile(db, current_user)
+    if not prof:
+        raise HTTPException(
+            status_code=404,
+            detail="No HR profile linked to your account yet. Please contact HR.",
+        )
+    today_str, time_str = _today_ist()
+    existing = (
+        db.query(HrAttendanceRecord)
+        .filter(HrAttendanceRecord.profile_id == prof.id, HrAttendanceRecord.attendance_date == today_str)
+        .first()
+    )
+    if not existing:
+        raise HTTPException(
+            status_code=400,
+            detail="Please clock in first before clocking out today.",
+        )
+    existing.check_out = time_str
+    if payload and payload.notes:
+        existing.notes = (f"{existing.notes}\n{payload.notes.strip()}" if existing.notes else payload.notes.strip())
+    record_audit_log(db, actor_id=current_user.id, action="self_check_out", entity_type="hr_attendance", entity_id=prof.id)
+    db.commit()
+    db.refresh(existing)
+    return existing
+
+
+@router.get("/my-leave")
+def get_my_leave(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    prof = _get_own_hr_profile(db, current_user)
+    if not prof:
+        return {"profile": None, "requests": []}
+    requests = (
+        db.query(HrLeaveRequest)
+        .filter(HrLeaveRequest.profile_id == prof.id)
+        .order_by(HrLeaveRequest.created_at.desc(), HrLeaveRequest.id.desc())
+        .all()
+    )
+    return {"profile": _serialize_own_profile(prof), "requests": requests}
+
+
+@router.post("/my-leave", status_code=status.HTTP_201_CREATED)
+def submit_my_leave(
+    payload: SelfLeaveCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    prof = _get_own_hr_profile(db, current_user)
+    if not prof:
+        raise HTTPException(
+            status_code=404,
+            detail="No HR profile linked to your account yet. Please contact HR.",
+        )
+    try:
+        start_dt = datetime.strptime(payload.start_date.strip(), "%Y-%m-%d").date()
+        end_dt = datetime.strptime(payload.end_date.strip(), "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Dates must be in YYYY-MM-DD format.")
+    if end_dt < start_dt:
+        raise HTTPException(status_code=400, detail="End date cannot be earlier than start date.")
+
+    allowed_types = {"sick", "casual", "exam", "personal", "paid", "unpaid"}
+    leave_type = payload.leave_type.strip().lower()
+    if leave_type not in allowed_types:
+        raise HTTPException(status_code=400, detail="Invalid leave type.")
+
+    days = max(1, (end_dt - start_dt).days + 1)
+    rec = HrLeaveRequest(
+        profile_id=prof.id,
+        leave_type=leave_type,
+        start_date=start_dt.isoformat(),
+        end_date=end_dt.isoformat(),
+        days=days,
+        reason=(payload.reason or "").strip() or None,
+        status="pending",
+    )
+    db.add(rec)
+    db.flush()
+    record_audit_log(db, actor_id=current_user.id, action="self_leave_request", entity_type="hr_leave", entity_id=rec.id)
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+@router.get("/my-progress")
+def get_my_progress(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    prof = _get_own_hr_profile(db, current_user)
+    if not prof:
+        return {"profile": None, "milestones": []}
+    milestones = (
+        db.query(HrInternshipProgress)
+        .filter(HrInternshipProgress.profile_id == prof.id)
+        .order_by(HrInternshipProgress.created_at.desc(), HrInternshipProgress.id.desc())
+        .all()
+    )
+    return {"profile": _serialize_own_profile(prof), "milestones": milestones}
+
+
+@router.post("/my-progress", status_code=status.HTTP_201_CREATED)
+def submit_my_progress(
+    payload: SelfProgressCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    prof = _get_own_hr_profile(db, current_user)
+    if not prof:
+        raise HTTPException(
+            status_code=404,
+            detail="No HR profile linked to your account yet. Please contact HR.",
+        )
+    title = payload.milestone_title.strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="Milestone title is required.")
+    pct = max(0, min(100, int(payload.task_completion_pct)))
+    today_str, _ = _today_ist()
+    allowed_status = {"pending", "in_progress", "completed"}
+    st = payload.status.strip().lower() if payload.status else "in_progress"
+    if st not in allowed_status:
+        st = "completed" if pct >= 100 else "in_progress"
+
+    rec = HrInternshipProgress(
+        profile_id=prof.id,
+        milestone_title=title,
+        task_completion_pct=pct,
+        mentor_feedback=(payload.notes or "").strip() or None,
+        status=st,
+        review_date=(payload.review_date or today_str).strip(),
+    )
+    db.add(rec)
+    db.flush()
+    record_audit_log(db, actor_id=current_user.id, action="self_progress_submit", entity_type="hr_progress", entity_id=rec.id)
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+@router.get("/my-performance")
+def get_my_performance(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    prof = _get_own_hr_profile(db, current_user)
+    if not prof:
+        return {"profile": None, "evaluations": []}
+    evaluations = (
+        db.query(HrEvaluation)
+        .filter(HrEvaluation.profile_id == prof.id)
+        .order_by(HrEvaluation.created_at.desc(), HrEvaluation.id.desc())
+        .all()
+    )
+    return {"profile": _serialize_own_profile(prof), "evaluations": evaluations}

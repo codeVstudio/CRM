@@ -35,6 +35,11 @@ const MyProfilePage = lazy(() => import('@/features/profile').then((m) => ({ def
 const HrDashboardPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrDashboardPage })));
 const HrSectionPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrSectionPage })));
 const HrUsersPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrUsersPage })));
+const MyAttendancePage = lazy(() => import('@/features/hr').then((m) => ({ default: m.MyAttendancePage })));
+const MyLeavePage = lazy(() => import('@/features/hr').then((m) => ({ default: m.MyLeavePage })));
+const MyInternshipProgressPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.MyInternshipProgressPage })));
+const MyPerformancePage = lazy(() => import('@/features/hr').then((m) => ({ default: m.MyPerformancePage })));
+const LearningResourcesPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.LearningResourcesPage })));
 const SettingsV2Page = lazy(() => import('@/features/settings').then((m) => ({ default: m.SettingsV2Page })));
 const AiAssistPage = lazy(() => import('@/features/ai-assist').then((m) => ({ default: m.AiAssistPage })));
 const DailyStandupPage = lazy(() => import('@/features/daily-logs').then((m) => ({ default: m.DailyStandupPage })));
@@ -77,6 +82,12 @@ function App() {
           <Route element={<ProtectedRoute />}>
             <Route path="/" element={<PulseHomePage />} />
             <Route path="/daily-standup" element={<ModuleGuard moduleId="daily-logs"><DailyStandupPage /></ModuleGuard>} />
+            <Route path="/my-attendance" element={<ModuleGuard moduleId="my-attendance"><MyAttendancePage /></ModuleGuard>} />
+            <Route path="/my-leave" element={<ModuleGuard moduleId="my-leave"><MyLeavePage /></ModuleGuard>} />
+            <Route path="/my-progress" element={<ModuleGuard moduleId="my-progress"><MyInternshipProgressPage /></ModuleGuard>} />
+            <Route path="/my-performance" element={<ModuleGuard moduleId="my-performance"><MyPerformancePage /></ModuleGuard>} />
+            <Route path="/resources" element={<ModuleGuard moduleId="resources"><LearningResourcesPage /></ModuleGuard>} />
+            <Route path="/settings" element={<ModuleGuard moduleId="settings"><SettingsV2Page /></ModuleGuard>} />
             <Route path="/profile" element={<MyProfilePage />} />
             <Route path="/portal" element={<ModuleGuard moduleId="client-portal"><ClientPortalPage /></ModuleGuard>} />
             <Route path="/company-profile" element={<ModuleGuard moduleId="companies"><CompanyProfile /></ModuleGuard>} />
@@ -143,7 +154,6 @@ function App() {
           <Route element={<ProtectedRoute adminOnly />}>
             <Route path="/users" element={<AdminSecurityPage />} />
             <Route path="/team" element={<ModuleGuard moduleId="team"><TeamCapacityPage /></ModuleGuard>} />
-            <Route path="/settings" element={<ModuleGuard moduleId="settings"><SettingsV2Page /></ModuleGuard>} />
             <Route path="/audit-logs" element={<AdminSecurityPage />} />
           </Route>
 

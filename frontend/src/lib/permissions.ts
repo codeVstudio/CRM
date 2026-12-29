@@ -49,8 +49,12 @@ export const ROLE_PERMISSIONS: Record<'super_admin' | 'admin' | 'hr' | 'user', P
     modules: [
       'home', 'daily-logs', 'projects', 'tasks', 'activities', 'calendar', 'timesheets',
       'messages', 'files', 'notifications', 'search',
+      'my-attendance', 'my-leave', 'my-progress', 'my-performance', 'resources', 'settings',
     ],
-    canWrite: ['daily-logs', 'tasks', 'activities', 'messages', 'files', 'timesheets'],
+    canWrite: [
+      'daily-logs', 'tasks', 'activities', 'messages', 'files', 'timesheets',
+      'my-attendance', 'my-leave', 'my-progress',
+    ],
     hiddenFields: {
       deals: ['value'],
       finance: ['*'],
@@ -60,10 +64,38 @@ export const ROLE_PERMISSIONS: Record<'super_admin' | 'admin' | 'hr' | 'user', P
   },
 };
 
+export const SELF_SERVICE_USER_MODULES = new Set([
+  'home',
+  'notifications',
+  'calendar',
+  'daily-logs',
+  'tasks',
+  'projects',
+  'timesheets',
+  'activities',
+  'messages',
+  'files',
+  'my-attendance',
+  'my-leave',
+  'my-progress',
+  'my-performance',
+  'resources',
+  'profile',
+  'settings',
+]);
+
 type UserLike = Partial<Pick<
   User,
-  'email' | 'is_admin' | 'role' | 'role_name' | 'display_role' | 'designation' | 'modules' | 'effective_modules' | 'effective_permissions'
+  'email' | 'is_admin' | 'role' | 'role_name' | 'display_role' | 'person_type' | 'designation' | 'modules' | 'effective_modules' | 'effective_permissions'
 >> | null;
+
+export function isInternUser(user: UserLike): boolean {
+  if (!user) return false;
+  if ((user.person_type || '').toLowerCase() === 'intern') return true;
+  if ((user.display_role || '').trim().toLowerCase() === 'intern') return true;
+  if ((user.designation || '').trim().toLowerCase() === 'intern') return true;
+  return false;
+}
 
 const HR_ROLE_SLUGS = new Set(['hr', 'hr_manager', 'hr_executive']);
 
@@ -139,6 +171,12 @@ export function hasPermission(user: UserLike, permissionKey: string): boolean {
 export function canAccessModule(user: UserLike, moduleId: string): boolean {
   if (!user) return false;
   if (isSuperAdmin(user)) return true;
+  const role = resolveRole(user);
+  // Standard self-service workspace items are always available to user accounts
+  if (role === 'user' && SELF_SERVICE_USER_MODULES.has(moduleId)) {
+    if (moduleId === 'my-progress' && !isInternUser(user)) return false;
+    return true;
+  }
   if (Array.isArray(user.effective_modules) && user.effective_modules.length > 0) {
     return user.effective_modules.includes('*') || user.effective_modules.includes(moduleId);
   }
@@ -148,7 +186,6 @@ export function canAccessModule(user: UserLike, moduleId: string): boolean {
       user.effective_permissions.some((p) => p.startsWith(`${moduleId}.`))
     );
   }
-  const role = resolveRole(user);
   const matrix = ROLE_PERMISSIONS[role];
   return matrix.modules.includes('*') || matrix.modules.includes(moduleId);
 }

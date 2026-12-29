@@ -4,7 +4,7 @@ import { Search, Sun, Moon, Plus } from 'lucide-react';
 import { useThemeStore } from '@/store/theme';
 import { useAuthStore } from '@/store/auth';
 import { MODULE_REGISTRY } from '@/app/moduleRegistry';
-import { canAccessModule } from '@/lib/permissions';
+import { canAccessModule, isInternUser, resolveRole } from '@/lib/permissions';
 import { api } from '@/lib/api';
 
 interface GlobalSearchHit {
@@ -47,8 +47,14 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     return () => clearTimeout(timer);
   }, [open, query]);
 
+  const isStandardUser = resolveRole(user) === 'user';
+  const isIntern = isInternUser(user);
+
   const items: CommandItem[] = useMemo(() => {
-    const navItems: CommandItem[] = MODULE_REGISTRY.filter((m) => canAccessModule(user, m.id)).map(
+    const navItems: CommandItem[] = MODULE_REGISTRY.filter((m) => {
+      if (isStandardUser && m.id === 'my-progress' && !isIntern) return false;
+      return canAccessModule(user, m.id);
+    }).map(
       (m) => {
         const Icon = m.icon;
         return {
@@ -63,32 +69,63 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       }
     );
 
-    const hits: CommandItem[] = searchHits.map((h) => ({
-      id: `hit-${h.type}-${h.id}`,
-      label: `${h.title} (${h.type})`,
-      section: 'Search Results',
-      keywords: h.subtitle,
-      icon: <Search size={15} />,
-      action: () => navigate(h.path),
-    }));
+    const allowedHitTypes = isStandardUser ? new Set(['task', 'project']) : null;
+    const hits: CommandItem[] = searchHits
+      .filter((h) => !allowedHitTypes || allowedHitTypes.has(h.type))
+      .map((h) => ({
+        id: `hit-${h.type}-${h.id}`,
+        label: `${h.title} (${h.type})`,
+        section: 'Search Results',
+        keywords: h.subtitle,
+        icon: <Search size={15} />,
+        action: () => navigate(h.path),
+      }));
 
     const quick: CommandItem[] = [
-      {
-        id: 'act-lead',
-        label: 'Create Lead',
-        section: 'Quick Actions',
-        keywords: 'new lead',
-        icon: <Plus size={16} />,
-        action: () => navigate('/leads'),
-      },
-      {
-        id: 'act-invoice',
-        label: 'Create Invoice',
-        section: 'Quick Actions',
-        keywords: 'new invoice bill',
-        icon: <Plus size={16} />,
-        action: () => navigate('/finance'),
-      },
+      ...(canAccessModule(user, 'leads')
+        ? [
+            {
+              id: 'act-lead',
+              label: 'Create Lead',
+              section: 'Quick Actions' as const,
+              keywords: 'new lead',
+              icon: <Plus size={16} />,
+              action: () => navigate('/leads'),
+            },
+          ]
+        : []),
+      ...(canAccessModule(user, 'finance')
+        ? [
+            {
+              id: 'act-invoice',
+              label: 'Create Invoice',
+              section: 'Quick Actions' as const,
+              keywords: 'new invoice bill',
+              icon: <Plus size={16} />,
+              action: () => navigate('/finance'),
+            },
+          ]
+        : []),
+      ...(isStandardUser
+        ? [
+            {
+              id: 'act-standup',
+              label: 'Submit Daily Standup',
+              section: 'Quick Actions' as const,
+              keywords: 'daily log standup github commits',
+              icon: <Plus size={16} />,
+              action: () => navigate('/daily-standup'),
+            },
+            {
+              id: 'act-leave',
+              label: 'Request Leave',
+              section: 'Quick Actions' as const,
+              keywords: 'apply leave sick casual exam',
+              icon: <Plus size={16} />,
+              action: () => navigate('/my-leave'),
+            },
+          ]
+        : []),
       {
         id: 'app-theme',
         label: `Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`,
@@ -100,7 +137,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     ];
 
     return [...hits, ...navItems, ...quick];
-  }, [user, navigate, theme, toggleTheme, searchHits]);
+  }, [user, isStandardUser, isIntern, navigate, theme, toggleTheme, searchHits]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -155,7 +192,11 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            placeholder="Search leads, clients, deals, invoices, or jump anywhere..."
+            placeholder={
+              isStandardUser
+                ? 'Search tasks, projects, or jump anywhere...'
+                : 'Search leads, clients, deals, invoices, or jump anywhere...'
+            }
             className="w-full bg-transparent text-sm text-cv-text-primary placeholder:text-cv-text-muted focus:outline-none"
           />
           <kbd className="text-[11px] font-mono px-1.5 py-0.5 rounded border border-cv-border text-cv-text-muted">

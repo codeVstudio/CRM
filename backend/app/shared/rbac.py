@@ -176,16 +176,16 @@ def serialize_user(db: Session, user: User) -> dict[str, Any]:
     access = compute_effective_access(db, user)
     designation = (getattr(user, "designation", None) or "").strip() or None
     department = (getattr(user, "department", None) or "").strip() or None
-    if not designation or not department:
-        hr_prof = db.query(HrProfile).filter(HrProfile.user_id == user.id).first()
-        if hr_prof:
-            if not designation:
-                designation = (
-                    (hr_prof.designation or "").strip()
-                    or (hr_prof.person_type.strip().title() if hr_prof.person_type else None)
-                )
-            if not department and hr_prof.department:
-                department = hr_prof.department.strip()
+    hr_prof = db.query(HrProfile).filter(HrProfile.user_id == user.id).first()
+    person_type = (hr_prof.person_type or "").strip().lower() or None if hr_prof else None
+    if hr_prof:
+        if not designation:
+            designation = (
+                (hr_prof.designation or "").strip()
+                or (hr_prof.person_type.strip().title() if hr_prof.person_type else None)
+            )
+        if not department and hr_prof.department:
+            department = hr_prof.department.strip()
     return {
         "id": user.id,
         "email": user.email,
@@ -196,6 +196,7 @@ def serialize_user(db: Session, user: User) -> dict[str, Any]:
         "role_id": access["role_id"],
         "role_name": access["role_name"],
         "display_role": designation or access["role_name"],
+        "person_type": person_type,
         "designation": designation,
         "department": department,
         "hierarchy_level": access["hierarchy_level"],

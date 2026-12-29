@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Save, Plus } from 'lucide-react';
+import { Save, Plus, Lock } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useThemeStore } from '@/store/theme';
 import { useUiStore, USER_DEFAULT_WALLPAPER_DIM } from '@/store/ui';
@@ -24,8 +24,13 @@ export function SettingsV2Page() {
   const [currency, setCurrency] = useState('INR');
   const [stages, setStages] = useState<PipelineStage[]>([]);
   const [newStageName, setNewStageName] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [changingPwd, setChangingPwd] = useState(false);
 
   const loadSettings = useCallback(async () => {
+    if (!isSuperAdmin) return;
     try {
       const [sys, st] = await Promise.all([
         api.get<Record<string, unknown>>('/settings-v2/system'),
@@ -39,7 +44,37 @@ export function SettingsV2Page() {
     } catch {
       // ignore initial settings fetch failure
     }
-  }, []);
+  }, [isSuperAdmin]);
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword !== confirmPassword) {
+      pushToast({ title: 'New passwords do not match', variant: 'error' });
+      return;
+    }
+    if (newPassword.length < 8) {
+      pushToast({ title: 'Password must be at least 8 characters', variant: 'error' });
+      return;
+    }
+    setChangingPwd(true);
+    try {
+      await api.post('/users/me/change-password', {
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      pushToast({ title: 'Password updated successfully', variant: 'success' });
+    } catch (err) {
+      pushToast({
+        title: err instanceof Error ? err.message : 'Failed to change password',
+        variant: 'error',
+      });
+    } finally {
+      setChangingPwd(false);
+    }
+  };
 
   useEffect(() => {
     void loadSettings();
@@ -63,24 +98,39 @@ export function SettingsV2Page() {
   return (
     <div className="space-y-6 pb-8">
       <PageHeader
-        title="Workspace Settings"
-        subtitle="Configure appearance (wallpaper dim level, theme, accent), pipeline stages, scoring rules, and tax defaults."
+        title={isSuperAdmin ? 'Workspace Settings' : 'Settings'}
+        subtitle={
+          isSuperAdmin
+            ? 'Configure appearance (wallpaper dim level, theme, accent), pipeline stages, scoring rules, and tax defaults.'
+            : 'Manage your preferences, password, and Google Authenticator two-factor security.'
+        }
         actions={
-          <Button size="sm" icon={<Save size={14} />} onClick={() => void saveAppearance()}>
-            Save Changes
-          </Button>
+          isSuperAdmin ? (
+            <Button size="sm" icon={<Save size={14} />} onClick={() => void saveAppearance()}>
+              Save Changes
+            </Button>
+          ) : undefined
         }
       />
 
       <Tabs
         activeTab={tab}
         onChange={setTab}
-        tabs={[
-          { id: 'appearance', label: 'Appearance & Brand' },
-          { id: 'security', label: 'Security (Google Authenticator)' },
-          { id: 'pipeline', label: 'Pipeline Stages' },
-          { id: 'finance', label: 'Tax & Currency' },
-        ]}
+        tabs={
+          isSuperAdmin
+            ? [
+                { id: 'appearance', label: 'Appearance & Brand' },
+                { id: 'security', label: 'Security (Google Authenticator)' },
+                { id: 'password', label: 'Password' },
+                { id: 'pipeline', label: 'Pipeline Stages' },
+                { id: 'finance', label: 'Tax & Currency' },
+              ]
+            : [
+                { id: 'appearance', label: 'Preferences' },
+                { id: 'security', label: 'Security (Google Authenticator)' },
+                { id: 'password', label: 'Password' },
+              ]
+        }
       />
 
       {tab === 'appearance' && (
@@ -134,7 +184,47 @@ export function SettingsV2Page() {
 
       {tab === 'security' && <GoogleAuthenticatorCard />}
 
-      {tab === 'pipeline' && (
+      {tab === 'password' && (
+        <form onSubmit={handleChangePassword} className="cv-card p-6 space-y-4 max-w-2xl">
+          <div className="flex items-center gap-2 text-sm font-semibold text-cv-text-primary">
+            <Lock size={16} className="text-cv-primary" />
+            <span>Change Password</span>
+          </div>
+          <Input
+            label="Current Password"
+            type="password"
+            required
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            placeholder="••••••••"
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="New Password"
+              type="password"
+              required
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Min. 8 characters"
+            />
+            <Input
+              label="Confirm New Password"
+              type="password"
+              required
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Re-enter new password"
+            />
+          </div>
+          <div className="flex justify-end">
+            <Button type="submit" size="sm" loading={changingPwd}>
+              Update Password
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {isSuperAdmin && tab === 'pipeline' && (
         <div className="cv-card p-6 space-y-4 max-w-2xl">
           <div className="flex gap-2">
             <div className="flex-1">
@@ -176,7 +266,7 @@ export function SettingsV2Page() {
         </div>
       )}
 
-      {tab === 'finance' && (
+      {isSuperAdmin && tab === 'finance' && (
         <div className="cv-card p-6 space-y-4 max-w-2xl">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input label="Default Currency" value={currency} onChange={(e) => setCurrency(e.target.value)} />

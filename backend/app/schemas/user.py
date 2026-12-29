@@ -127,6 +127,7 @@ class UserInDBBase(UserBase):
 
 class UserResponse(UserInDBBase):
     display_role: Optional[str] = None
+    person_type: Optional[str] = None
 
 
 class Token(BaseModel):

@@ -52,7 +52,15 @@ def global_search(
         for t in db.query(Task).filter(Task.project_id.in_(db.query(Project.id).filter(Project.company_id == cid)), Task.title.ilike(term)).limit(5).all():
             results.append({"type": "task", "id": t.id, "title": t.title, "subtitle": t.status, "path": f"/tasks?id={t.id}"})
     else:
-        for t in db.query(Task).filter(Task.assignee_id == current_user.id, Task.title.ilike(term)).limit(5).all():
+        for t in (
+            db.query(Task)
+            .filter(
+                (Task.assigned_user_id == current_user.id) | (Task.creator_id == current_user.id),
+                Task.title.ilike(term),
+            )
+            .limit(5)
+            .all()
+        ):
             results.append({"type": "task", "id": t.id, "title": t.title, "subtitle": t.status, "path": f"/tasks?id={t.id}"})
 
     return {"query": q, "results": results}
