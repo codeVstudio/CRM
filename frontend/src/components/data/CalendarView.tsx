@@ -21,9 +21,11 @@ const typeColors: Record<NonNullable<CalendarEventItem['type']>, string> = {
 export function CalendarView({
   events,
   onEventClick,
+  onDateClick,
 }: {
   events: CalendarEventItem[];
   onEventClick?: (ev: CalendarEventItem) => void;
+  onDateClick?: (dateStr: string) => void;
 }) {
   const [cursor, setCursor] = useState(() => new Date());
   const [mode, setMode] = useState<'month' | 'week'>('month');
@@ -123,8 +125,10 @@ export function CalendarView({
           return (
             <div
               key={cell.dateStr}
+              onClick={() => onDateClick?.(cell.dateStr)}
               className={cn(
                 'min-h-[96px] p-2 space-y-1',
+                onDateClick && 'cursor-pointer hover:bg-cv-surface-hover/40 transition-colors',
                 !cell.inMonth && 'opacity-45 bg-cv-surface-subtle/50'
               )}
             >
@@ -133,7 +137,10 @@ export function CalendarView({
                 <button
                   key={ev.id}
                   type="button"
-                  onClick={() => onEventClick?.(ev)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onEventClick?.(ev);
+                  }}
                   className={cn(
                     'w-full text-left px-1.5 py-0.5 rounded text-[11px] font-medium truncate border cursor-pointer',
                     typeColors[ev.type || 'meeting']

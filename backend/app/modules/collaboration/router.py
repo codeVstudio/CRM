@@ -26,6 +26,7 @@ from app.db.models import (
 from app.api import deps
 from app.shared.audit import record_audit_log
 from app.shared.csv_utils import build_csv_string
+from app.shared.rbac import require_hr_or_super_admin
 
 router = APIRouter()
 
@@ -67,6 +68,16 @@ class SavedReportPayload(BaseModel):
     config: dict[str, Any] = {}
 
 
+class CalendarEventUpdatePayload(BaseModel):
+    title: Optional[str] = None
+    event_type: Optional[str] = None
+    start_at: Optional[datetime] = None
+    end_at: Optional[datetime] = None
+    company_id: Optional[int] = None
+    project_id: Optional[int] = None
+    notes: Optional[str] = None
+
+
 # --- Calendar ---
 @router.get("/calendar/events")
 def list_calendar_events(db: Session = Depends(get_db), _: User = Depends(deps.get_current_active_user)):
@@ -77,7 +88,7 @@ def list_calendar_events(db: Session = Depends(get_db), _: User = Depends(deps.g
 def create_calendar_event(
     payload: CalendarEventPayload,
     db: Session = Depends(get_db),
-    user: User = Depends(deps.get_current_active_user),
+    user: User = Depends(require_hr_or_super_admin),
 ):
     ev = CalendarEvent(**payload.model_dump(), owner_id=user.id)
     db.add(ev)
@@ -86,10 +97,44 @@ def create_calendar_event(
     return ev
 
 
+@router.patch("/calendar/events/{event_id}")
+@router.put("/calendar/events/{event_id}")
+def update_calendar_event(
+    event_id: int,
+    payload: CalendarEventUpdatePayload,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_hr_or_super_admin),
+):
+    ev = db.query(CalendarEvent).filter(CalendarEvent.id == event_id).first()
+    if not ev:
+        raise HTTPException(status_code=404, detail="Calendar event not found")
+    for k, v in payload.model_dump(exclude_unset=True).items():
+        setattr(ev, k, v)
+    record_audit_log(db, actor_id=user.id, action="update", entity_type="calendar_event", entity_id=ev.id)
+    db.commit()
+    db.refresh(ev)
+    return ev
+
+
+@router.delete("/calendar/events/{event_id}")
+def delete_calendar_event(
+    event_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_hr_or_super_admin),
+):
+    ev = db.query(CalendarEvent).filter(CalendarEvent.id == event_id).first()
+    if not ev:
+        raise HTTPException(status_code=404, detail="Calendar event not found")
+    record_audit_log(db, actor_id=user.id, action="delete", entity_type="calendar_event", entity_id=ev.id)
+    db.delete(ev)
+    db.commit()
+    return {"deleted": True, "id": event_id}
+
+
 @router.post("/calendar/sync-google")
 def sync_google_calendar_stub(
     db: Session = Depends(get_db),
-    user: User = Depends(deps.get_current_active_user),
+    user: User = Depends(require_hr_or_super_admin),
 ):
     # Integration-ready adapter stub: marks local events with synthetic Google Calendar sync IDs
     events = db.query(CalendarEvent).filter(CalendarEvent.external_id.is_(None)).all()
