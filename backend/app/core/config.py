@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     SMTP_USE_SSL: bool = True
     GITHUB_TOKEN: Optional[str] = None
     GITHUB_ORG: str = "codeVstudio"
+    NEXTCLOUD_WEBDAV_URL: Optional[str] = None
+    NEXTCLOUD_USERNAME: Optional[str] = None
+    NEXTCLOUD_APP_PASSWORD: Optional[str] = None
+    NEXTCLOUD_CRM_FOLDER: str = "CRM_Files"
     AI_API_KEY: Optional[str] = None
     ACQUISITION_DISCOVERY_API_KEY: Optional[str] = None
     ACQUISITION_DISCOVERY_CX: Optional[str] = None
@@ -65,6 +69,17 @@ class Settings(BaseSettings):
     @property
     def smtp_configured(self) -> bool:
         return bool(self.SMTP_HOST and self.SMTP_USER and self.SMTP_PASSWORD)
+
+    @property
+    def nextcloud_configured(self) -> bool:
+        return bool(
+            self.NEXTCLOUD_WEBDAV_URL
+            and self.NEXTCLOUD_WEBDAV_URL.strip()
+            and self.NEXTCLOUD_USERNAME
+            and self.NEXTCLOUD_USERNAME.strip()
+            and self.NEXTCLOUD_APP_PASSWORD
+            and self.NEXTCLOUD_APP_PASSWORD.strip()
+        )
 
     @property
     def is_production(self) -> bool:

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, JSON, DateTime, ForeignKey, Float, UniqueConstraint
+from sqlalchemy import Column, Integer, BigInteger, String, Boolean, JSON, DateTime, ForeignKey, Float, UniqueConstraint
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from app.db.database import Base
@@ -216,12 +216,16 @@ class FileItem(Base):
     filename = Column(String, nullable=False)
     file_url = Column(String, nullable=False)
     size_bytes = Column(Integer, nullable=True)
+    file_size = Column(BigInteger, nullable=True)
     file_type = Column(String, nullable=True)
+    mime_type = Column(String, nullable=True)
     folder = Column(String, default="General", nullable=True)
+    folder_path = Column(String, nullable=True)
+    storage_provider = Column(String, default="nextcloud", nullable=False, server_default="nextcloud")
     access_level = Column(String, default="team", nullable=True)
     
     uploaded_by_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
     project_id = Column(Integer, ForeignKey("projects.id"), nullable=True)
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())

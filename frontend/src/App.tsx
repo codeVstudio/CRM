@@ -46,7 +46,7 @@ const DailyStandupPage = lazy(() => import('@/features/daily-logs').then((m) => 
 // Existing detail/collaboration pages preserved cleanly
 const ProjectDetails = lazy(() => import('./pages/ProjectDetails').then((m) => ({ default: m.ProjectDetails })));
 const Messages = lazy(() => import('@/features/messages').then((m) => ({ default: m.MessagesPage })));
-const Files = lazy(() => import('./pages/Files').then((m) => ({ default: m.Files })));
+const Files = lazy(() => import('@/features/files').then((m) => ({ default: m.FilesPage })));
 const CompanyProfile = lazy(() => import('./pages/CompanyProfile').then((m) => ({ default: m.CompanyProfile })));
 const LeadDetails = lazy(() => import('./pages/LeadDetails').then((m) => ({ default: m.LeadDetails })));
 const NotFound = lazy(() => import('./pages/NotFound').then((m) => ({ default: m.NotFound })));
