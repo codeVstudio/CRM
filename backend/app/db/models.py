@@ -963,3 +963,33 @@ class DailyWorkLog(Base):
 
     user = relationship("User", foreign_keys=[user_id])
     task = relationship("Task", foreign_keys=[task_id])
+
+
+# ==============================================================================
+# TEAM MESSENGER (WhatsApp-style DMs & Group Threads)
+# ==============================================================================
+
+class WorkspaceMessage(Base):
+    __tablename__ = "workspace_messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    thread_key = Column(String, nullable=False, index=True)  # "dm:{min}:{max}" | "group:all-team" | "group:interns"
+    channel_id = Column(String, default="general", nullable=False, index=True)
+    sender_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    recipient_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    content = Column(String, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    sender = relationship("User", foreign_keys=[sender_id])
+    recipient = relationship("User", foreign_keys=[recipient_id])
+
+
+class MessageReadState(Base):
+    __tablename__ = "message_read_states"
+    __table_args__ = (UniqueConstraint("user_id", "thread_key", name="uq_message_read_state_user_thread"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    thread_key = Column(String, nullable=False, index=True)
+    last_read_at = Column(DateTime(timezone=True), nullable=True)
+    is_favorite = Column(Boolean, default=False, nullable=False)

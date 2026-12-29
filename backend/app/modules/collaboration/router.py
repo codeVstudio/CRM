@@ -22,11 +22,14 @@ from app.db.models import (
     TimeEntry,
     Invoice,
     User,
+    HrProfile,
+    WorkspaceMessage,
+    MessageReadState,
 )
 from app.api import deps
 from app.shared.audit import record_audit_log
 from app.shared.csv_utils import build_csv_string
-from app.shared.rbac import require_hr_or_super_admin
+from app.shared.rbac import require_hr_or_super_admin, resolve_user_role
 
 router = APIRouter()
 
@@ -143,6 +146,307 @@ def sync_google_calendar_stub(
     record_audit_log(db, actor_id=user.id, action="gcal_sync", entity_type="calendar", details={"synced": len(events)})
     db.commit()
     return {"synced_count": len(events), "provider": "google_calendar_adapter_stub"}
+
+
+# --- Team Messenger (WhatsApp-style DMs & Group Threads) ---
+
+class CollaborationMessageCreate(BaseModel):
+    thread_key: str
+    content: str
+    channel_id: Optional[str] = "general"
+
+
+def _user_display_role(u: User, hr_prof: Optional[HrProfile]) -> str:
+    role = resolve_user_role(u)
+    if role == "super_admin":
+        return "Co-Founder"
+    if role == "admin":
+        return "Admin"
+    if role == "hr":
+        return "HR"
+    if hr_prof and hr_prof.person_type == "intern":
+        return "Intern"
+    if hr_prof and hr_prof.designation:
+        return hr_prof.designation
+    return "Employee"
+
+
+def _dm_thread_key(id_a: int, id_b: int) -> str:
+    lo, hi = (id_a, id_b) if id_a <= id_b else (id_b, id_a)
+    return f"dm:{lo}:{hi}"
+
+
+def _can_access_thread(db: Session, user: User, thread_key: str) -> tuple[bool, Optional[int]]:
+    if thread_key == "group:all-team":
+        return True, None
+    if thread_key == "group:interns":
+        role = resolve_user_role(user)
+        if role in ("super_admin", "admin", "hr"):
+            return True, None
+        prof = db.query(HrProfile).filter(HrProfile.user_id == user.id).first()
+        is_intern = bool(prof and prof.person_type == "intern")
+        return is_intern, None
+    if thread_key.startswith("dm:"):
+        parts = thread_key.split(":")
+        if len(parts) != 3:
+            return False, None
+        try:
+            a, b = int(parts[1]), int(parts[2])
+        except ValueError:
+            return False, None
+        if user.id not in (a, b):
+            return False, None
+        other_id = b if user.id == a else a
+        return True, other_id
+    return False, None
+
+
+@router.get("/collaboration/chat-threads")
+def list_chat_threads(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    users = (
+        db.query(User)
+        .filter(User.status.notin_(["suspended", "deactivated"]))
+        .order_by(User.name.asc())
+        .all()
+    )
+    user_ids = [u.id for u in users]
+    profs_map = (
+        {p.user_id: p for p in db.query(HrProfile).filter(HrProfile.user_id.in_(user_ids)).all()}
+        if user_ids
+        else {}
+    )
+    states_map = {
+        s.thread_key: s
+        for s in db.query(MessageReadState).filter(MessageReadState.user_id == current_user.id).all()
+    }
+
+    def _thread_meta(thread_key: str) -> dict[str, Any]:
+        last_msg = (
+            db.query(WorkspaceMessage)
+            .filter(WorkspaceMessage.thread_key == thread_key)
+            .order_by(WorkspaceMessage.created_at.desc(), WorkspaceMessage.id.desc())
+            .first()
+        )
+        state = states_map.get(thread_key)
+        last_read = state.last_read_at if state else None
+        if last_read is not None and last_read.tzinfo is None:
+            last_read = last_read.replace(tzinfo=timezone.utc)
+
+        unread_q = db.query(WorkspaceMessage).filter(
+            WorkspaceMessage.thread_key == thread_key,
+            WorkspaceMessage.sender_id != current_user.id,
+        )
+        if last_read is not None:
+            unread_q = unread_q.filter(WorkspaceMessage.created_at > last_read)
+        unread_count = unread_q.count()
+
+        return {
+            "last_message": last_msg.content if last_msg else None,
+            "last_message_at": last_msg.created_at.isoformat() if last_msg and last_msg.created_at else None,
+            "unread_count": unread_count,
+            "is_favorite": bool(state.is_favorite) if state else False,
+        }
+
+    threads: list[dict[str, Any]] = []
+
+    # 1. Built-in group threads
+    threads.append(
+        {
+            "thread_key": "group:all-team",
+            "is_group": True,
+            "name": "codeVstudio — General",
+            "email": "",
+            "display_role": "Group",
+            "member_count": len(users),
+            **_thread_meta("group:all-team"),
+        }
+    )
+
+    my_prof = profs_map.get(current_user.id)
+    my_role = resolve_user_role(current_user)
+    if my_role in ("super_admin", "admin", "hr") or (my_prof and my_prof.person_type == "intern"):
+        intern_count = sum(
+            1
+            for u in users
+            if resolve_user_role(u) in ("super_admin", "admin", "hr")
+            or (profs_map.get(u.id) and profs_map[u.id].person_type == "intern")
+        )
+        threads.append(
+            {
+                "thread_key": "group:interns",
+                "is_group": True,
+                "name": "Interns Group",
+                "email": "",
+                "display_role": "Group",
+                "member_count": intern_count,
+                **_thread_meta("group:interns"),
+            }
+        )
+
+    # 2. Direct Message threads with all other active CRM team members
+    for u in users:
+        if u.id == current_user.id:
+            continue
+        tkey = _dm_thread_key(current_user.id, u.id)
+        drole = _user_display_role(u, profs_map.get(u.id))
+        threads.append(
+            {
+                "thread_key": tkey,
+                "is_group": False,
+                "user_id": u.id,
+                "name": u.name,
+                "email": u.email,
+                "display_role": drole,
+                **_thread_meta(tkey),
+            }
+        )
+
+    return threads
+
+
+@router.get("/collaboration/messages")
+def list_collaboration_messages(
+    thread_key: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    allowed, _ = _can_access_thread(db, current_user, thread_key)
+    if not allowed:
+        raise HTTPException(status_code=403, detail="You do not have access to this conversation.")
+
+    msgs = (
+        db.query(WorkspaceMessage)
+        .filter(WorkspaceMessage.thread_key == thread_key)
+        .order_by(WorkspaceMessage.created_at.asc(), WorkspaceMessage.id.asc())
+        .limit(300)
+        .all()
+    )
+    sender_ids = {m.sender_id for m in msgs}
+    senders = {u.id: u for u in db.query(User).filter(User.id.in_(sender_ids)).all()} if sender_ids else {}
+    profs = (
+        {p.user_id: p for p in db.query(HrProfile).filter(HrProfile.user_id.in_(sender_ids)).all()}
+        if sender_ids
+        else {}
+    )
+
+    return [
+        {
+            "id": m.id,
+            "thread_key": m.thread_key,
+            "channel_id": m.channel_id,
+            "sender_id": m.sender_id,
+            "recipient_id": m.recipient_id,
+            "sender_name": senders[m.sender_id].name if m.sender_id in senders else "Member",
+            "sender_role": _user_display_role(senders[m.sender_id], profs.get(m.sender_id))
+            if m.sender_id in senders
+            else "Member",
+            "content": m.content,
+            "created_at": m.created_at.isoformat() if m.created_at else None,
+        }
+        for m in msgs
+    ]
+
+
+@router.post("/collaboration/messages", status_code=201)
+def send_collaboration_message(
+    payload: CollaborationMessageCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    tkey = payload.thread_key.strip()
+    allowed, recipient_id = _can_access_thread(db, current_user, tkey)
+    if not allowed:
+        raise HTTPException(status_code=403, detail="You do not have access to this conversation.")
+    text = payload.content.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Message content cannot be empty.")
+
+    msg = WorkspaceMessage(
+        thread_key=tkey,
+        channel_id=(payload.channel_id or "general").strip() or "general",
+        sender_id=current_user.id,
+        recipient_id=recipient_id,
+        content=text,
+    )
+    db.add(msg)
+
+    # Mark sender's own read state up to now
+    state = (
+        db.query(MessageReadState)
+        .filter(MessageReadState.user_id == current_user.id, MessageReadState.thread_key == tkey)
+        .first()
+    )
+    now = datetime.now(timezone.utc)
+    if state:
+        state.last_read_at = now
+    else:
+        db.add(MessageReadState(user_id=current_user.id, thread_key=tkey, last_read_at=now, is_favorite=False))
+
+    db.commit()
+    db.refresh(msg)
+    prof = db.query(HrProfile).filter(HrProfile.user_id == current_user.id).first()
+    return {
+        "id": msg.id,
+        "thread_key": msg.thread_key,
+        "channel_id": msg.channel_id,
+        "sender_id": msg.sender_id,
+        "recipient_id": msg.recipient_id,
+        "sender_name": current_user.name,
+        "sender_role": _user_display_role(current_user, prof),
+        "content": msg.content,
+        "created_at": msg.created_at.isoformat() if msg.created_at else now.isoformat(),
+    }
+
+
+@router.post("/collaboration/threads/{thread_key:path}/read")
+def mark_thread_read(
+    thread_key: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    allowed, _ = _can_access_thread(db, current_user, thread_key)
+    if not allowed:
+        raise HTTPException(status_code=403, detail="You do not have access to this conversation.")
+    now = datetime.now(timezone.utc)
+    state = (
+        db.query(MessageReadState)
+        .filter(MessageReadState.user_id == current_user.id, MessageReadState.thread_key == thread_key)
+        .first()
+    )
+    if state:
+        state.last_read_at = now
+    else:
+        state = MessageReadState(user_id=current_user.id, thread_key=thread_key, last_read_at=now, is_favorite=False)
+        db.add(state)
+    db.commit()
+    return {"thread_key": thread_key, "last_read_at": now.isoformat()}
+
+
+@router.post("/collaboration/threads/{thread_key:path}/favorite")
+def toggle_thread_favorite(
+    thread_key: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    allowed, _ = _can_access_thread(db, current_user, thread_key)
+    if not allowed:
+        raise HTTPException(status_code=403, detail="You do not have access to this conversation.")
+    state = (
+        db.query(MessageReadState)
+        .filter(MessageReadState.user_id == current_user.id, MessageReadState.thread_key == thread_key)
+        .first()
+    )
+    if state:
+        state.is_favorite = not bool(state.is_favorite)
+    else:
+        state = MessageReadState(user_id=current_user.id, thread_key=thread_key, last_read_at=None, is_favorite=True)
+        db.add(state)
+    db.commit()
+    db.refresh(state)
+    return {"thread_key": thread_key, "is_favorite": bool(state.is_favorite)}
 
 
 # --- Automations ---
