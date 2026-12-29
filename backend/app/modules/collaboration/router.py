@@ -27,6 +27,7 @@ from app.db.models import (
     MessageReadState,
 )
 from app.api import deps
+from app.common.notifications import notify_users
 from app.shared.audit import record_audit_log
 from app.shared.csv_utils import build_csv_string
 from app.shared.rbac import require_hr_or_super_admin, resolve_user_role
@@ -384,6 +385,44 @@ def send_collaboration_message(
         state.last_read_at = now
     else:
         db.add(MessageReadState(user_id=current_user.id, thread_key=tkey, last_read_at=now, is_favorite=False))
+
+    # Create in-app notifications for target recipients (excluding sender)
+    target_ids: list[int] = []
+    notif_title = f"New message from {current_user.name}"
+    if recipient_id is not None:
+        if recipient_id != current_user.id:
+            target_ids = [recipient_id]
+        notif_title = f"New message from {current_user.name}"
+    elif tkey == "group:interns":
+        active_users = db.query(User).filter(User.status == "active", User.id != current_user.id).all()
+        active_ids = [u.id for u in active_users]
+        profs_map = (
+            {p.user_id: p for p in db.query(HrProfile).filter(HrProfile.user_id.in_(active_ids)).all()}
+            if active_ids
+            else {}
+        )
+        target_ids = [
+            u.id
+            for u in active_users
+            if resolve_user_role(u) in ("super_admin", "hr")
+            or (profs_map.get(u.id) and profs_map[u.id].person_type == "intern")
+        ]
+        notif_title = f"{current_user.name} in Interns Group"
+    else:
+        active_users = db.query(User).filter(User.status == "active", User.id != current_user.id).all()
+        target_ids = [u.id for u in active_users]
+        notif_title = f"{current_user.name} in codeVstudio — General"
+
+    if target_ids:
+        notify_users(
+            db,
+            user_ids=target_ids,
+            title=notif_title,
+            body=text[:140],
+            category="message",
+            link=f"/messages?thread={tkey}",
+            commit=False,
+        )
 
     db.commit()
     db.refresh(msg)

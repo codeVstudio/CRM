@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Bell, Check, SlidersHorizontal } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatRelativeTime } from '@/lib/formatters';
@@ -17,6 +18,7 @@ interface NotifPrefs {
 }
 
 export function NotificationsPage() {
+  const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const canSeeBusinessAlerts = resolveRole(user) !== 'user';
   const pushToast = useToastStore((s) => s.push);
@@ -94,7 +96,21 @@ export function NotificationsPage() {
             <div className="cv-card p-8 text-center text-sm text-cv-text-muted">All caught up!</div>
           ) : (
             items.map((n) => (
-              <div key={n.id} className="cv-card p-4 flex items-start justify-between gap-4">
+              <div
+                key={n.id}
+                onClick={
+                  n.link
+                    ? async () => {
+                        if (!n.is_read) {
+                          markRead(n.id);
+                          await api.patch(`/notifications/${n.id}/read`).catch(() => undefined);
+                        }
+                        navigate(n.link!);
+                      }
+                    : undefined
+                }
+                className={`cv-card p-4 flex items-start justify-between gap-4${n.link ? ' cursor-pointer hover:border-cv-primary/50 transition-colors' : ''}`}
+              >
                 <div className="flex items-start gap-3">
                   <span className="p-2 rounded-xl bg-cv-primary-light text-cv-primary">
                     <Bell size={15} />
@@ -112,7 +128,8 @@ export function NotificationsPage() {
                     size="sm"
                     variant="ghost"
                     icon={<Check size={13} />}
-                    onClick={async () => {
+                    onClick={async (e) => {
+                      e.stopPropagation();
                       markRead(n.id);
                       await api.patch(`/notifications/${n.id}/read`);
                     }}

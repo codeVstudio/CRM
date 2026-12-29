@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Search,
   Star,
@@ -64,6 +65,8 @@ function roleBadgeVariant(role: string): 'primary' | 'success' | 'warning' | 'ne
 export function MessagesPage() {
   const user = useAuthStore((s) => s.user);
   const pushToast = useToastStore((s) => s.push);
+  const [searchParams] = useSearchParams();
+  const threadParam = searchParams.get('thread');
 
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -79,6 +82,7 @@ export function MessagesPage() {
   const [mobileShowChat, setMobileShowChat] = useState(false);
 
   const endRef = useRef<HTMLDivElement>(null);
+  const appliedThreadRef = useRef<string | null>(null);
 
   const loadThreads = useCallback(async (silent = false) => {
     if (!silent) setLoadingThreads(true);
@@ -86,7 +90,17 @@ export function MessagesPage() {
       const res = await api.get<ChatThread[]>('/collaboration/chat-threads');
       setThreads(res);
       setError(null);
-      setSelectedKey((prev) => prev || (res[0]?.thread_key ?? null));
+      if (
+        threadParam &&
+        threadParam !== appliedThreadRef.current &&
+        res.some((t) => t.thread_key === threadParam)
+      ) {
+        appliedThreadRef.current = threadParam;
+        setSelectedKey(threadParam);
+        setMobileShowChat(true);
+      } else {
+        setSelectedKey((prev) => prev || (res[0]?.thread_key ?? null));
+      }
     } catch (err) {
       if (!silent) {
         setError(err instanceof Error ? err.message : 'Failed to load conversations');
@@ -94,7 +108,16 @@ export function MessagesPage() {
     } finally {
       if (!silent) setLoadingThreads(false);
     }
-  }, []);
+  }, [threadParam]);
+
+  useEffect(() => {
+    if (!threadParam || threadParam === appliedThreadRef.current) return;
+    if (threads.some((t) => t.thread_key === threadParam)) {
+      appliedThreadRef.current = threadParam;
+      setSelectedKey(threadParam);
+      setMobileShowChat(true);
+    }
+  }, [threadParam, threads]);
 
   const loadMessages = useCallback(async (tkey: string, silent = false) => {
     if (!silent) setLoadingMsgs(true);
