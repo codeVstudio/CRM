@@ -15,7 +15,7 @@ export function PageHeader({
     <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-2">
       <div>
         <div className="flex items-center gap-3">
-          <h1 className="text-2xl sm:text-3xl font-editorial font-semibold text-cv-text-primary">
+          <h1 className="text-2xl sm:text-3xl cv-heading text-cv-text-primary">
             {title}
           </h1>
           {badge}

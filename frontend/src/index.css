@@ -37,6 +37,7 @@
   --color-cv-info-light: var(--cv-info-soft);
 
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-heading: "Plus Jakarta Sans", var(--font-sans);
   --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -67,6 +68,12 @@ body {
   textarea::placeholder {
     color: var(--cv-text-muted);
   }
+}
+
+.cv-heading {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .font-editorial {
