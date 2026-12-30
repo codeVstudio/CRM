@@ -1272,21 +1272,46 @@ def get_my_team(
         else {}
     )
     my_prof = profs_map.get(current_user.id) or _get_own_hr_profile(db, current_user)
+    caller_role = resolve_user_role(current_user)
+
+    my_team_name = ((getattr(my_prof, "team_name", None) or "").strip() or None) if my_prof else None
+    my_assigned_project = ((my_prof.assigned_project or "").strip() or None) if my_prof else None
+    my_mentor_name = ((my_prof.mentor_name or "").strip() or None) if my_prof else None
+
+    my_team_key = my_team_name.lower() if my_team_name else ""
+    my_proj_key = my_assigned_project.lower() if my_assigned_project else ""
+
+    # Resolve mentor user ID separately so "Message Mentor" still works when mentor is HR / Co-Founder
+    my_mentor_id: Optional[int] = None
+    if my_mentor_name:
+        mentor_key = my_mentor_name.lower()
+        for u in users:
+            if (u.name or "").strip().lower() == mentor_key or (u.email or "").strip().lower() == mentor_key:
+                my_mentor_id = u.id
+                break
 
     members = []
     for u in users:
-        prof = profs_map.get(u.id)
         role = resolve_user_role(u)
-        if role == "super_admin":
-            display_role = "Co-Founder"
-        elif role == "admin":
-            display_role = "Admin"
-        elif role == "hr":
-            display_role = "HR"
-        elif prof and prof.person_type == "intern":
-            display_role = "Intern"
-        else:
-            display_role = "Employee"
+        # Strictly exclude Co-Founders (super_admin), Admins, and HR from squad list
+        if role != "user":
+            continue
+
+        prof = profs_map.get(u.id)
+        member_team = ((getattr(prof, "team_name", None) or "").strip() or None) if prof else None
+        member_proj = ((prof.assigned_project or "").strip() or None) if prof else None
+
+        if caller_role == "user":
+            if my_team_key:
+                if (member_team or "").lower() != my_team_key:
+                    continue
+            elif my_proj_key:
+                if (member_proj or "").lower() != my_proj_key:
+                    continue
+            else:
+                continue
+
+        display_role = "Intern" if (prof and prof.person_type == "intern") else "Employee"
 
         members.append(
             {
@@ -1295,9 +1320,10 @@ def get_my_team(
                 "email": u.email,
                 "display_role": display_role,
                 "person_type": prof.person_type if prof else None,
+                "team_name": member_team,
                 "department": (prof.department if prof and prof.department else u.department),
                 "designation": (prof.designation if prof and prof.designation else u.designation),
-                "assigned_project": prof.assigned_project if prof else None,
+                "assigned_project": member_proj,
                 "mentor_name": prof.mentor_name if prof else None,
                 "github_username": (
                     prof.github_username if prof and prof.github_username else u.github_username
@@ -1306,8 +1332,10 @@ def get_my_team(
         )
 
     return {
-        "my_mentor_name": my_prof.mentor_name if my_prof else None,
-        "my_assigned_project": my_prof.assigned_project if my_prof else None,
+        "my_team_name": my_team_name,
+        "my_mentor_name": my_mentor_name,
+        "my_mentor_id": my_mentor_id,
+        "my_assigned_project": my_assigned_project,
         "members": members,
     }
 
