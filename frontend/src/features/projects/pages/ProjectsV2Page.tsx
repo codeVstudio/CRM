@@ -4,7 +4,7 @@ import { Clock, ExternalLink, Plus, Pencil, GitBranch } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatCurrency } from '@/lib/formatters';
 import { useAuthStore } from '@/store/auth';
-import { isFieldVisible, isHrOrSuperAdmin } from '@/lib/permissions';
+import { isFieldVisible, isHrOrSuperAdmin, resolveRole } from '@/lib/permissions';
 import { useUiStore } from '@/store/ui';
 import { PageHeader } from '@/components/layout';
 import { DataTable, type DataTableColumn } from '@/components/data';
@@ -18,8 +18,8 @@ interface ProjectV2 {
   title: string;
   status: string;
   health: string;
-  budget: number;
-  actual_cost: number;
+  budget: number | null;
+  actual_cost: number | null;
   logged_hours: number;
   currency: string;
   github_repo?: string | null;
@@ -28,8 +28,10 @@ interface ProjectV2 {
 export function ProjectsV2Page() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
-  const showBudget = isFieldVisible(user, 'projects', 'internal_cost');
+  const role = resolveRole(user);
+  const showBudget = role === 'super_admin' && isFieldVisible(user, 'projects', 'internal_cost');
   const canEditRepo = isHrOrSuperAdmin(user);
+  const canCreateFromProposal = role === 'super_admin';
   const pushToast = useToastStore((s) => s.push);
   const addRecentItem = useUiStore((s) => s.addRecentItem);
 
@@ -95,10 +97,10 @@ export function ProjectsV2Page() {
             render: (p: ProjectV2) => (
               <div className="min-w-[160px] space-y-1">
                 <div className="flex justify-between text-[11px] font-mono">
-                  <span>{formatCurrency(p.actual_cost, p.currency)}</span>
-                  <span className="text-cv-text-muted">/ {formatCurrency(p.budget, p.currency)}</span>
+                  <span>{formatCurrency(p.actual_cost ?? 0, p.currency)}</span>
+                  <span className="text-cv-text-muted">/ {formatCurrency(p.budget ?? 0, p.currency)}</span>
                 </div>
-                <Progress value={p.actual_cost} max={p.budget || 1} />
+                <Progress value={p.actual_cost ?? 0} max={p.budget || 1} />
               </div>
             ),
           },
@@ -154,7 +156,7 @@ export function ProjectsV2Page() {
             : 'Projects assigned to you, linked repositories, milestones, and logged hours.'
         }
         actions={
-          canEditRepo ? (
+          canCreateFromProposal ? (
             <Button size="sm" icon={<Plus size={14} />} onClick={() => navigate('/proposals')}>
               New from Proposal
             </Button>

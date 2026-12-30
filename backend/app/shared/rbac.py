@@ -26,7 +26,7 @@ ROLE_MATRIX: dict[str, dict[str, list[str]]] = {
     },
     "hr": {
         "modules": [
-            "home", "daily-logs", "tasks", "activities", "calendar", "timesheets",
+            "home", "daily-logs", "projects", "tasks", "activities", "calendar", "timesheets",
             "messages", "files", "notifications", "search",
             "hr-dashboard", "hr-recruitment", "hr-employees", "hr-interns",
             "hr-onboarding", "hr-attendance", "hr-leave", "hr-performance",

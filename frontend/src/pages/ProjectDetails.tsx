@@ -228,8 +228,8 @@ export function ProjectDetails() {
           </div>
         </div>
 
-        {/* Financial Summary (hidden completely for user role) */}
-        {!isReadOnlyUser && project.budget !== null && (
+        {/* Financial Summary (Super Admin only) */}
+        {role === 'super_admin' && project.budget !== null && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-5 pt-4 border-t border-cv-border/60">
             <div className="rounded-xl bg-cv-surface-subtle border border-cv-border p-3.5">
               <p className="text-[11px] uppercase tracking-wider text-cv-text-muted">Budget</p>

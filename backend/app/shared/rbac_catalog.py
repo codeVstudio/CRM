@@ -128,7 +128,7 @@ DEFAULT_ROLES: list[dict[str, Any]] = [
         "description": "Full HR Workspace access including approvals, evaluations, sensitive records, and reports.",
         "hierarchy_level": 55,
         "is_system": True,
-        "permissions": _expand(_BASE_WORKSPACE) + _expand(_HR_MODULES),
+        "permissions": _expand(_BASE_WORKSPACE) + _expand(_HR_MODULES) + _expand(["projects"], {"view"}),
     },
     {
         "slug": "hr",
@@ -137,7 +137,7 @@ DEFAULT_ROLES: list[dict[str, Any]] = [
         "hierarchy_level": 50,
         "is_system": True,
         "permissions": (
-            _expand(["home", "calendar", "notifications"], {"view"})
+            _expand(["home", "calendar", "notifications", "projects"], {"view"})
             + _expand(["daily-logs"], {"view", "create"})
             + _expand(["tasks", "activities", "messages", "files", "timesheets"], {"view", "create", "edit"})
             + _expand(_HR_MODULES)
@@ -150,7 +150,7 @@ DEFAULT_ROLES: list[dict[str, Any]] = [
         "hierarchy_level": 40,
         "is_system": True,
         "permissions": (
-            _expand(["home", "calendar", "notifications"], {"view"})
+            _expand(["home", "calendar", "notifications", "projects"], {"view"})
             + _expand(["daily-logs"], {"view", "create"})
             + _expand(["tasks", "activities", "messages", "files", "timesheets"], {"view", "create", "edit"})
             + _expand(_HR_MODULES, {"view", "create", "edit"})
@@ -297,6 +297,25 @@ def ensure_rbac_seeded(db: Session) -> dict[str, Role]:
                     if perm and perm.id not in current_rp_ids:
                         db.add(RolePermission(role_id=role.id, permission_id=perm.id))
                         created_any = True
+
+    # Ensure existing HR roles in DB always inherit 'projects.view'
+    projects_view_perm = existing_perms.get("projects.view")
+    if projects_view_perm:
+        for hr_slug in ("hr", "hr_manager", "hr_executive"):
+            hr_role = existing_roles.get(hr_slug)
+            if not hr_role:
+                continue
+            has_pv = (
+                db.query(RolePermission)
+                .filter(
+                    RolePermission.role_id == hr_role.id,
+                    RolePermission.permission_id == projects_view_perm.id,
+                )
+                .first()
+            )
+            if not has_pv:
+                db.add(RolePermission(role_id=hr_role.id, permission_id=projects_view_perm.id))
+                created_any = True
 
     if created_any:
         db.commit()

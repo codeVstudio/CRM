@@ -31,6 +31,7 @@ class ProjectUpdatePayload(BaseModel):
 @router.get("")
 def list_projects_v2(db: Session = Depends(get_db), current_user: User = Depends(require_permission("projects.view"))):
     role = resolve_user_role(current_user)
+    is_super = role == "super_admin"
     if role == "user":
         task_proj_ids = [
             row[0]
@@ -62,8 +63,8 @@ def list_projects_v2(db: Session = Depends(get_db), current_user: User = Depends
             "description": p.description,
             "status": p.status,
             "health": p.health or "on_track",
-            "budget": 0 if role == "user" else (p.budget or 0),
-            "actual_cost": 0 if role == "user" else (p.actual_cost or 0),
+            "budget": (p.budget or 0) if is_super else None,
+            "actual_cost": (p.actual_cost or 0) if is_super else None,
             "logged_hours": round(hours, 1),
             "currency": p.currency or "INR",
             "github_repo": p.github_repo,
@@ -112,7 +113,7 @@ def get_project_detail_v2(
         raise HTTPException(status_code=403, detail="Not authorized to view this project")
 
     role = resolve_user_role(current_user)
-    is_user = role == "user"
+    is_super = role == "super_admin"
     comp = db.query(Company).filter(Company.id == proj.company_id).first()
     hours = sum(te.hours for te in db.query(TimeEntry).filter(TimeEntry.project_id == proj.id).all())
     tasks = db.query(Task).filter(Task.project_id == proj.id).order_by(Task.created_at.desc()).all()
@@ -136,9 +137,9 @@ def get_project_detail_v2(
         else {}
     )
 
-    budget_val = None if is_user else (proj.budget or 0)
-    actual_val = None if is_user else (proj.actual_cost or 0)
-    profit_val = None if is_user else ((proj.budget or 0) - (proj.actual_cost or 0))
+    budget_val = (proj.budget or 0) if is_super else None
+    actual_val = (proj.actual_cost or 0) if is_super else None
+    profit_val = ((proj.budget or 0) - (proj.actual_cost or 0)) if is_super else None
 
     return {
         "id": proj.id,
