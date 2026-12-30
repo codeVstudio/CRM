@@ -1,11 +1,14 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Activity,
   ArrowRight,
   Briefcase,
   Calendar,
+  Clock,
   FolderGit2,
   GitBranch,
+  GraduationCap,
   Lock,
   Save,
   ShieldCheck,
@@ -27,9 +30,28 @@ interface OwnHrProfile {
   mentor_name?: string | null;
   assigned_project?: string | null;
   github_username?: string | null;
+  github_repo?: string | null;
   start_date?: string | null;
   end_date?: string | null;
   status: string;
+}
+
+interface DailyLogSummaryRow {
+  id: number;
+  user_id: number;
+  is_commit_verified: boolean;
+  duration_hours?: number | null;
+}
+
+interface StandupContextSummary {
+  github_username?: string | null;
+  github_repo?: string | null;
+  assigned_project?: string | null;
+  tasks?: Array<{ id: number; status: string }>;
+}
+
+interface TimesheetListResponse {
+  entries: Array<{ id: number; user_id: number; hours: number }>;
 }
 
 function formatDateLabel(value?: string | null): string {
@@ -59,19 +81,47 @@ export function MyProfilePage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [changingPwd, setChangingPwd] = useState(false);
 
+  const [standupsVerified, setStandupsVerified] = useState<number>(0);
+  const [hoursLogged, setHoursLogged] = useState<number>(0);
+  const [openTasksCount, setOpenTasksCount] = useState<number>(0);
+  const [standupCtx, setStandupCtx] = useState<StandupContextSummary | null>(null);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [me, ownHr] = await Promise.all([
+      const [me, ownHr, logsRes, ctxRes, tsRes] = await Promise.all([
         api.get<User>('/users/me/profile'),
         api.get<OwnHrProfile | null>('/users/me/hr-profile'),
+        api.get<DailyLogSummaryRow[]>('/daily-logs').catch(() => [] as DailyLogSummaryRow[]),
+        api.get<StandupContextSummary | null>('/daily-logs/my-context').catch(() => null),
+        api.get<TimesheetListResponse | null>('/timesheets').catch(() => null),
       ]);
       setProfile(me);
       setName(me.name || '');
       setPhone(me.phone || '');
       setHrProfile(ownHr);
+      setStandupCtx(ctxRes);
       updateUser(me);
+
+      const myLogs = Array.isArray(logsRes)
+        ? logsRes.filter((l) => l.user_id === me.id)
+        : [];
+      setStandupsVerified(myLogs.filter((l) => l.is_commit_verified).length);
+
+      const myTs = tsRes && Array.isArray(tsRes.entries)
+        ? tsRes.entries.filter((t) => t.user_id === me.id)
+        : [];
+      const totalHours =
+        myTs.length > 0
+          ? myTs.reduce((sum, t) => sum + (Number(t.hours) || 0), 0)
+          : myLogs.reduce((sum, l) => sum + (Number(l.duration_hours) || 0), 0);
+      setHoursLogged(Math.round(totalHours * 10) / 10);
+
+      const activeTasks = Array.isArray(ctxRes?.tasks)
+        ? ctxRes.tasks.filter((t) => t.status !== 'done').length
+        : 0;
+      setOpenTasksCount(activeTasks);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load profile');
     } finally {
@@ -138,8 +188,12 @@ export function MyProfilePage() {
 
   const role = resolveRole(profile);
   const roleLabel = getRoleDisplayLabel(profile);
-  const githubUsername = hrProfile?.github_username || profile?.github_username || null;
-  const assignedProject = hrProfile?.assigned_project || null;
+  const githubUsername =
+    hrProfile?.github_username || standupCtx?.github_username || profile?.github_username || null;
+  const githubRepo = hrProfile?.github_repo || standupCtx?.github_repo || null;
+  const assignedProject = hrProfile?.assigned_project || standupCtx?.assigned_project || null;
+  const isIntern = hrProfile?.person_type === 'intern' || profile?.person_type === 'intern';
+  const twoFactorEnabled = Boolean(profile?.two_factor_enabled);
 
   const hrDetailRows: Array<{ label: string; value: React.ReactNode }> = hrProfile
     ? [
@@ -235,8 +289,9 @@ export function MyProfilePage() {
           </div>
         </section>
 
-        {/* Left Column — Personal Information */}
-        <section className="lg:col-span-7 cv-card rounded-2xl p-6 flex flex-col">
+        {/* Left Column — Personal Information + Work & Activity Overview */}
+        <div className="lg:col-span-7 flex flex-col gap-6">
+        <section className="cv-card rounded-2xl p-6 flex flex-col">
           <div className="flex items-center gap-2.5 pb-4 mb-5 border-b border-cv-border/60">
             <span className="w-8 h-8 rounded-xl bg-cv-primary-light text-cv-primary flex items-center justify-center shrink-0">
               <UserIcon size={15} />
@@ -270,23 +325,31 @@ export function MyProfilePage() {
 
               <div className="sm:col-span-2 space-y-1.5 pt-1">
                 <span className="block text-xs font-medium text-cv-text-secondary">
-                  GitHub Username
+                  GitHub Username &amp; Repository
                 </span>
-                <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-cv-border bg-cv-surface-subtle">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <GitBranch size={14} className="text-cv-text-muted shrink-0" />
-                    {githubUsername ? (
-                      <span className="text-sm font-mono font-medium text-cv-text-primary truncate">
-                        @{githubUsername.replace(/^@/, '')}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-cv-text-muted truncate">
-                        Not assigned yet — contact HR or a Co-Founder
+                <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-cv-border bg-cv-surface-subtle">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 min-w-0">
+                    <span className="inline-flex items-center gap-1.5 min-w-0">
+                      <GitBranch size={14} className="text-cv-text-muted shrink-0" />
+                      {githubUsername ? (
+                        <span className="text-sm font-mono font-medium text-cv-text-primary truncate">
+                          @{githubUsername.replace(/^@/, '')}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-cv-text-muted truncate">
+                          Not assigned yet — contact HR or a Co-Founder
+                        </span>
+                      )}
+                    </span>
+                    {githubRepo && (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-mono text-cv-text-secondary truncate">
+                        <FolderGit2 size={13} className="text-cv-primary shrink-0" />
+                        {githubRepo}
                       </span>
                     )}
                   </div>
-                  <Badge variant={githubUsername ? 'success' : 'neutral'}>
-                    {githubUsername ? 'Linked' : 'Read-only'}
+                  <Badge variant={githubUsername || githubRepo ? 'success' : 'neutral'}>
+                    {githubUsername || githubRepo ? 'Linked' : 'Read-only'}
                   </Badge>
                 </div>
               </div>
@@ -299,6 +362,79 @@ export function MyProfilePage() {
             </div>
           </form>
         </section>
+
+        {/* Work & Activity Overview */}
+        <section className="cv-card rounded-2xl p-6">
+          <div className="flex items-center gap-2.5 pb-4 mb-5 border-b border-cv-border/60">
+            <span className="w-8 h-8 rounded-xl bg-cv-primary-light text-cv-primary flex items-center justify-center shrink-0">
+              <Activity size={15} />
+            </span>
+            <div>
+              <h3 className="text-base font-semibold text-cv-text-primary">
+                Work &amp; Activity Overview
+              </h3>
+              <p className="text-xs text-cv-text-muted">
+                Your live workspace summary and quick actions
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="rounded-xl border border-cv-border bg-cv-surface-subtle p-3.5 space-y-1">
+              <p className="text-[11px] font-medium text-cv-text-muted">Standups Verified</p>
+              <p className="text-xl font-semibold font-mono text-cv-text-primary">
+                {loading ? '—' : standupsVerified}
+              </p>
+            </div>
+            <div className="rounded-xl border border-cv-border bg-cv-surface-subtle p-3.5 space-y-1">
+              <p className="text-[11px] font-medium text-cv-text-muted">Hours Logged</p>
+              <p className="text-xl font-semibold font-mono text-cv-text-primary">
+                {loading ? '—' : `${hoursLogged}h`}
+              </p>
+            </div>
+            <div className="rounded-xl border border-cv-border bg-cv-surface-subtle p-3.5 space-y-1">
+              <p className="text-[11px] font-medium text-cv-text-muted">Open Tasks</p>
+              <p className="text-xl font-semibold font-mono text-cv-text-primary">
+                {loading ? '—' : openTasksCount}
+              </p>
+            </div>
+            <div className="rounded-xl border border-cv-border bg-cv-surface-subtle p-3.5 space-y-1.5">
+              <p className="text-[11px] font-medium text-cv-text-muted">2FA Protection</p>
+              <div>
+                <Badge variant={twoFactorEnabled ? 'success' : 'warning'}>
+                  {twoFactorEnabled ? 'Active' : 'Setup Needed'}
+                </Badge>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-4 mt-5 border-t border-cv-border/60">
+            <Link
+              to="/daily-standup"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cv-surface-subtle border border-cv-border hover:border-cv-primary/60 text-xs font-medium text-cv-text-primary transition-colors"
+            >
+              <GitBranch size={13} className="text-cv-primary" />
+              Submit Daily Standup
+            </Link>
+            <Link
+              to="/activities"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cv-surface-subtle border border-cv-border hover:border-cv-primary/60 text-xs font-medium text-cv-text-primary transition-colors"
+            >
+              <Clock size={13} className="text-cv-primary" />
+              View Activity Log
+            </Link>
+            {isIntern && (
+              <Link
+                to="/my-progress"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cv-surface-subtle border border-cv-border hover:border-cv-primary/60 text-xs font-medium text-cv-text-primary transition-colors"
+              >
+                <GraduationCap size={13} className="text-cv-primary" />
+                My Internship Progress
+              </Link>
+            )}
+          </div>
+        </section>
+        </div>
 
         {/* Right Column — Internship/Employment Details + Security & Password */}
         <div className="lg:col-span-5 space-y-6">

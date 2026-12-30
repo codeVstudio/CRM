@@ -203,6 +203,7 @@ def read_own_hr_profile(
         "mentor_name": prof.mentor_name,
         "assigned_project": prof.assigned_project,
         "github_username": prof.github_username or current_user.github_username,
+        "github_repo": prof.github_repo,
         "start_date": prof.start_date,
         "end_date": prof.end_date,
     }
