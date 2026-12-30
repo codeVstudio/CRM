@@ -12,6 +12,14 @@ function SuperAdminGuard({ children }: { children: React.ReactNode }) {
   }
   return <>{children}</>;
 }
+
+function ActivitiesRoute() {
+  const user = useAuthStore((s) => s.user);
+  if (resolveRole(user) === 'super_admin') {
+    return <GlobalActivityLogsPage />;
+  }
+  return <Navigate to="/activity-logs" replace />;
+}
 import { LoginPage, RegisterPage, ForgotPasswordPage } from '@/features/auth';
 import { PublicLeadFormPage } from '@/features/leads';
 import { PublicBriefPage } from '@/features/briefs';
@@ -112,7 +120,8 @@ function App() {
             <Route path="/portal" element={<ModuleGuard moduleId="client-portal"><ClientPortalPage /></ModuleGuard>} />
             <Route path="/client-portal" element={<ModuleGuard moduleId="client-portal"><ClientPortalPage /></ModuleGuard>} />
             <Route path="/our-team" element={<SuperAdminGuard><OurTeamPage /></SuperAdminGuard>} />
-            <Route path="/activity-logs" element={<SuperAdminGuard><GlobalActivityLogsPage /></SuperAdminGuard>} />
+            <Route path="/activities" element={<ActivitiesRoute />} />
+            <Route path="/activity-logs" element={<ModuleGuard moduleId="activities"><ActivitiesPage /></ModuleGuard>} />
             <Route path="/company-profile" element={<ModuleGuard moduleId="companies"><CompanyProfile /></ModuleGuard>} />
             <Route path="/leads" element={<ModuleGuard moduleId="leads"><LeadsPage /></ModuleGuard>} />
             <Route path="/clients" element={<ModuleGuard moduleId="companies"><CompaniesPage /></ModuleGuard>} />
@@ -121,7 +130,6 @@ function App() {
             <Route path="/contacts" element={<ModuleGuard moduleId="contacts"><ContactsPage /></ModuleGuard>} />
             <Route path="/deals" element={<ModuleGuard moduleId="deals"><PipelinePage /></ModuleGuard>} />
             <Route path="/pipeline" element={<ModuleGuard moduleId="deals"><PipelinePage /></ModuleGuard>} />
-            <Route path="/activities" element={<ModuleGuard moduleId="activities"><ActivitiesPage /></ModuleGuard>} />
             <Route path="/tasks" element={<ModuleGuard moduleId="tasks"><TasksPage /></ModuleGuard>} />
             <Route path="/project-briefs" element={<ModuleGuard moduleId="briefs"><BriefsPage /></ModuleGuard>} />
             <Route path="/briefs" element={<ModuleGuard moduleId="briefs"><BriefsPage /></ModuleGuard>} />
@@ -135,7 +143,7 @@ function App() {
             <Route path="/messages" element={<ModuleGuard moduleId="messages"><Messages /></ModuleGuard>} />
             <Route path="/files" element={<ModuleGuard moduleId="files"><Files /></ModuleGuard>} />
             <Route path="/calendar" element={<ModuleGuard moduleId="calendar"><CalendarPage /></ModuleGuard>} />
-            <Route path="/timesheets" element={<Navigate to="/activities" replace />} />
+            <Route path="/timesheets" element={<Navigate to="/activity-logs" replace />} />
             <Route path="/automations" element={<ModuleGuard moduleId="automations"><AutomationsPage /></ModuleGuard>} />
             <Route path="/emails" element={<ModuleGuard moduleId="emails"><EmailsPage /></ModuleGuard>} />
             <Route path="/sequences" element={<ModuleGuard moduleId="emails"><EmailsPage /></ModuleGuard>} />

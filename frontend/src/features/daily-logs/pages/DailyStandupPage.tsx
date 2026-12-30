@@ -360,9 +360,9 @@ export function DailyStandupPage() {
               variant="outline"
               size="sm"
               icon={<ArrowRight size={14} />}
-              onClick={() => navigate('/activities')}
+              onClick={() => navigate('/activity-logs')}
             >
-              Activity Log
+              Activity Logs
             </Button>
             <Button
               variant="outline"
@@ -532,7 +532,7 @@ export function DailyStandupPage() {
       <Card>
         <CardHeader
           title="Step 2 & 3 — Task, Work Time Range & Activity Log Sync"
-          subtitle="Submitting automatically creates a linked record inside Activity Log (/activities)."
+          subtitle="Submitting automatically creates a linked record inside Activity Logs (/activity-logs)."
           icon={isVerified ? <Clock size={18} className="text-cv-primary" /> : <Lock size={18} className="text-cv-text-muted" />}
           action={
             <Badge variant={isVerified ? 'success' : 'neutral'}>

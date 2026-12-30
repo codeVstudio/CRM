@@ -417,11 +417,11 @@ export function MyProfilePage() {
               Submit Daily Standup
             </Link>
             <Link
-              to="/activities"
+              to="/activity-logs"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cv-surface-subtle border border-cv-border hover:border-cv-primary/60 text-xs font-medium text-cv-text-primary transition-colors"
             >
               <Clock size={13} className="text-cv-primary" />
-              View Activity Log
+              View Activity Logs
             </Link>
             {isIntern && (
               <Link

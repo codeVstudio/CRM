@@ -48,7 +48,7 @@ function getUserSections(isIntern: boolean): NavSection[] {
         { id: 'tasks', label: 'My Tasks', path: '/tasks', icon: byId('tasks').icon },
         { id: 'projects', label: 'My Projects', path: '/projects', icon: byId('projects').icon },
         { id: 'my-team', label: 'My Team', path: '/my-team', icon: byId('my-team').icon },
-        { id: 'activities', label: 'Activity Log', path: '/activities', icon: byId('activities').icon },
+        { id: 'activities', label: 'Activity Logs', path: '/activity-logs', icon: byId('activities').icon },
         { id: 'messages', label: 'Messages', path: '/messages', icon: byId('messages').icon },
         { id: 'files', label: 'Files & Documents', path: '/files', icon: byId('files').icon },
       ],
@@ -106,7 +106,7 @@ function getHrSections(): NavSection[] {
     {
       title: 'OPERATIONS',
       items: [
-        { id: 'activities', label: 'Activity Log', path: '/activities', icon: byId('activities').icon },
+        { id: 'activities', label: 'Activity Logs', path: '/activity-logs', icon: byId('activities').icon },
         { id: 'projects', label: 'Projects', path: '/projects', icon: byId('projects').icon },
         { id: 'tasks', label: 'Tasks', path: '/tasks', icon: byId('tasks').icon },
         { id: 'messages', label: 'Messages', path: '/messages', icon: byId('messages').icon },
@@ -131,7 +131,7 @@ function getSuperAdminSections(): NavSection[] {
       items: [
         { id: 'home', label: 'Pulse', path: '/', icon: byId('home').icon },
         { id: 'our-team', label: 'Our Team', path: '/our-team', icon: byId('our-team').icon },
-        { id: 'activity-logs', label: 'Activity Logs', path: '/activity-logs', icon: byId('activity-logs').icon },
+        { id: 'activity-logs', label: 'Activities', path: '/activities', icon: byId('activity-logs').icon },
         { id: 'client-portal', label: 'Client Portal', path: '/client-portal', icon: byId('client-portal').icon },
         { id: 'calendar', label: 'Calendar', path: '/calendar', icon: byId('calendar').icon },
         { id: 'notifications', label: 'Notifications', path: '/notifications', icon: byId('notifications').icon },
@@ -171,7 +171,7 @@ function getSuperAdminSections(): NavSection[] {
         { id: 'proposals', label: 'Proposals', path: '/proposals', icon: byId('proposals').icon },
         { id: 'projects', label: 'Projects', path: '/projects', icon: byId('projects').icon },
         { id: 'tasks', label: 'Tasks', path: '/tasks', icon: byId('tasks').icon },
-        { id: 'activities', label: 'Activities', path: '/activities', icon: byId('activities').icon },
+        { id: 'activities', label: 'Activity Logs', path: '/activity-logs', icon: byId('activities').icon },
         { id: 'team', label: 'Team & Capacity', path: '/capacity', icon: byId('team').icon },
       ],
     },
@@ -554,11 +554,6 @@ export function Sidebar({
                   <span className="inline-flex items-center mt-1 px-2 py-0.5 rounded-md font-sans text-[11px] font-semibold tracking-wide bg-blue-50 text-blue-700 border border-blue-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-400/30 max-w-full truncate">
                     {roleLabel}
                   </span>
-                  {isSuperAdminRole && (
-                    <p className="text-[10px] text-cv-text-muted mt-1 truncate">
-                      Super Admin · Full CRM access
-                    </p>
-                  )}
                 </div>
                 <ChevronUp size={14} className="text-cv-text-muted shrink-0" />
               </>

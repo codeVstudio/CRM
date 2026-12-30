@@ -587,7 +587,7 @@ export function ActivitiesPage() {
   return (
     <div className="space-y-6 pb-10">
       <PageHeader
-        title="Activity Log"
+        title="Activity Logs"
         subtitle="Unified time tracking, verified Daily Standup check-ins, GitHub commits, and work logs."
         actions={
           <div className="flex flex-wrap items-center gap-2">

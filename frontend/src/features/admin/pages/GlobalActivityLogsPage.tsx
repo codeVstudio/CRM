@@ -90,7 +90,7 @@ export function GlobalActivityLogsPage() {
   return (
     <div className="space-y-6 pb-10">
       <PageHeader
-        title="Activity Logs"
+        title="Activities"
         subtitle="Unified chronological feed across HR, Projects, Daily Standups, CRM & Sales, Finance, and Admin."
         actions={
           <Button variant="outline" size="sm" icon={<RefreshCw size={14} />} onClick={() => void load()}>
