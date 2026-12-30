@@ -15,6 +15,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.api import deps
+from app.common.notifications import notify_roles
 from app.core.config import settings
 from app.db.database import get_db
 from app.db.models import FileItem, HrProfile, Message, Project, Task, User
@@ -390,6 +391,16 @@ def upload_file(
                 "project_id": project_id,
                 "file_size": total_bytes,
             },
+        )
+        notify_roles(
+            db,
+            role_slugs=["super_admin", "hr"],
+            exclude_user_id=current_user.id,
+            title=f"New file uploaded by {current_user.name}",
+            body=f"Uploaded {safe_name}",
+            category="file",
+            link="/files",
+            commit=False,
         )
         db.commit()
         db.refresh(f_item)

@@ -96,6 +96,22 @@ def create_calendar_event(
 ):
     ev = CalendarEvent(**payload.model_dump(), owner_id=user.id)
     db.add(ev)
+    active_ids = [
+        row[0]
+        for row in db.query(User.id).filter(User.status == "active", User.id != user.id).all()
+    ]
+    if active_ids:
+        when_label = ev.start_at.strftime("%d %b %Y, %I:%M %p") if ev.start_at else "TBD"
+        notify_users(
+            db,
+            user_ids=active_ids,
+            exclude_user_id=user.id,
+            title=f"New calendar event: {ev.title}",
+            body=f"Scheduled for {when_label}",
+            category="calendar",
+            link="/calendar",
+            commit=False,
+        )
     db.commit()
     db.refresh(ev)
     return ev

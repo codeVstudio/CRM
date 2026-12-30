@@ -1,13 +1,24 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Check, SlidersHorizontal } from 'lucide-react';
+import {
+  Bell,
+  Briefcase,
+  Calendar,
+  Check,
+  CheckSquare,
+  FileText,
+  GitCommitHorizontal,
+  MessageSquare,
+  SlidersHorizontal,
+  UserCheck,
+} from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatRelativeTime } from '@/lib/formatters';
 import { useAuthStore } from '@/store/auth';
 import { resolveRole } from '@/lib/permissions';
 import { useNotificationStore, type AppNotification } from '@/store/notifications';
 import { PageHeader } from '@/components/layout';
-import { Button, Modal, Switch, useToastStore } from '@/components/ui';
+import { Badge, Button, Modal, Switch, useToastStore, type BadgeVariant } from '@/components/ui';
 import { ErrorState } from '@/components/feedback';
 
 interface NotifPrefs {
@@ -15,6 +26,32 @@ interface NotifPrefs {
   email_digest: boolean;
   deal_alerts: boolean;
   invoice_alerts: boolean;
+}
+
+function getCategoryMeta(category?: string): {
+  label: string;
+  variant: BadgeVariant;
+  icon: React.ReactNode;
+} {
+  switch ((category || 'system').toLowerCase()) {
+    case 'task':
+      return { label: 'Task', variant: 'primary', icon: <CheckSquare size={15} /> };
+    case 'standup':
+      return { label: 'Standup', variant: 'success', icon: <GitCommitHorizontal size={15} /> };
+    case 'hr':
+    case 'leave':
+      return { label: 'HR / Leave', variant: 'warning', icon: <UserCheck size={15} /> };
+    case 'project':
+      return { label: 'Project', variant: 'primary', icon: <Briefcase size={15} /> };
+    case 'calendar':
+      return { label: 'Calendar', variant: 'neutral', icon: <Calendar size={15} /> };
+    case 'file':
+      return { label: 'File', variant: 'neutral', icon: <FileText size={15} /> };
+    case 'message':
+      return { label: 'Message', variant: 'success', icon: <MessageSquare size={15} /> };
+    default:
+      return { label: 'System', variant: 'neutral', icon: <Bell size={15} /> };
+  }
 }
 
 export function NotificationsPage() {
@@ -95,50 +132,57 @@ export function NotificationsPage() {
           ) : items.length === 0 ? (
             <div className="cv-card p-8 text-center text-sm text-cv-text-muted">All caught up!</div>
           ) : (
-            items.map((n) => (
-              <div
-                key={n.id}
-                onClick={
-                  n.link
-                    ? async () => {
-                        if (!n.is_read) {
-                          markRead(n.id);
-                          await api.patch(`/notifications/${n.id}/read`).catch(() => undefined);
-                        }
-                        navigate(n.link!);
-                      }
-                    : undefined
-                }
-                className={`cv-card p-4 flex items-start justify-between gap-4${n.link ? ' cursor-pointer hover:border-cv-primary/50 transition-colors' : ''}`}
-              >
-                <div className="flex items-start gap-3">
-                  <span className="p-2 rounded-xl bg-cv-primary-light text-cv-primary">
-                    <Bell size={15} />
-                  </span>
-                  <div>
-                    <p className="text-sm font-semibold text-cv-text-primary">{n.title}</p>
-                    <p className="text-xs text-cv-text-secondary mt-0.5">{n.body}</p>
-                    <p className="text-[11px] font-mono text-cv-text-muted mt-1">
-                      {formatRelativeTime(n.created_at)}
-                    </p>
-                  </div>
-                </div>
-                {!n.is_read && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={<Check size={13} />}
-                    onClick={async (e) => {
-                      e.stopPropagation();
+            items.map((n) => {
+              const meta = getCategoryMeta(n.category);
+              return (
+                <div
+                  key={n.id}
+                  onClick={async () => {
+                    if (!n.is_read) {
                       markRead(n.id);
-                      await api.patch(`/notifications/${n.id}/read`);
-                    }}
-                  >
-                    Read
-                  </Button>
-                )}
-              </div>
-            ))
+                      await api.patch(`/notifications/${n.id}/read`).catch(() => undefined);
+                    }
+                    if (n.link) {
+                      navigate(n.link);
+                    }
+                  }}
+                  className={`cv-card p-4 flex items-start justify-between gap-4 cursor-pointer hover:border-cv-primary/50 transition-colors${!n.is_read ? ' border-cv-primary/40' : ''}`}
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span className="p-2 rounded-xl bg-cv-primary-light text-cv-primary shrink-0">
+                      {meta.icon}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-semibold text-cv-text-primary">{n.title}</p>
+                        <Badge variant={meta.variant}>{meta.label}</Badge>
+                        {!n.is_read && (
+                          <span className="w-2 h-2 rounded-full bg-cv-primary shrink-0" aria-label="Unread" />
+                        )}
+                      </div>
+                      <p className="text-xs text-cv-text-secondary mt-0.5">{n.body}</p>
+                      <p className="text-[11px] font-mono text-cv-text-muted mt-1">
+                        {formatRelativeTime(n.created_at)}
+                      </p>
+                    </div>
+                  </div>
+                  {!n.is_read && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={<Check size={13} />}
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        markRead(n.id);
+                        await api.patch(`/notifications/${n.id}/read`);
+                      }}
+                    >
+                      Read
+                    </Button>
+                  )}
+                </div>
+              );
+            })
           )}
         </div>
       )}

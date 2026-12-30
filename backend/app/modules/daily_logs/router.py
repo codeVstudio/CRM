@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.db.database import get_db
 from app.db.models import User, HrProfile, DailyWorkLog, Project, Task, Activity, TimeEntry
 from app.api import deps
+from app.common.notifications import notify_roles
 from app.core.config import settings
 from app.shared.rbac import resolve_user_role
 
@@ -456,6 +457,18 @@ def create_daily_log(
                 logged_date=log_dt.astimezone(timezone.utc),
             )
         )
+
+    commit_word = "commit" if count == 1 else "commits"
+    notify_roles(
+        db,
+        role_slugs=["hr", "super_admin"],
+        exclude_user_id=current_user.id,
+        title=f"Daily Standup submitted by {current_user.name}",
+        body=f"{duration:g}h logged · {count} verified {commit_word} on {repo_val or 'assigned repo'}",
+        category="standup",
+        link="/daily-standup",
+        commit=False,
+    )
 
     db.commit()
     db.refresh(entry)

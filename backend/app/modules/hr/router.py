@@ -16,6 +16,7 @@ from app.db.models import (
     HrInternshipProgress,
 )
 from app.api import deps
+from app.common.notifications import notify_roles, send_notification
 from app.core import security
 from app.shared.rbac import require_hr_or_super_admin
 from app.shared.audit import record_audit_log
@@ -406,6 +407,16 @@ def create_profile(
         db.add(prof)
         db.flush()
         record_audit_log(db, actor_id=actor.id, action="hr_create_profile", entity_type="hr_profile", entity_id=prof.id)
+        if prof.user_id and prof.user_id != actor.id and prof.assigned_project and prof.assigned_project.strip():
+            send_notification(
+                db,
+                user_id=prof.user_id,
+                title="Assigned to project",
+                body=f"You were added to project: {prof.assigned_project.strip()}",
+                category="project",
+                link="/projects",
+                commit=False,
+            )
         db.commit()
         db.refresh(prof)
         return prof
@@ -425,6 +436,7 @@ def update_profile(
     actor: User = Depends(require_hr_or_super_admin),
 ):
     prof = _require_profile(db, profile_id)
+    prev_project = (prof.assigned_project or "").strip()
     data = payload.model_dump(exclude_unset=True)
     if "github_username" in data:
         data["github_username"] = (data["github_username"] or "").strip().lstrip("@") or None
@@ -440,6 +452,17 @@ def update_profile(
     hist.append({"event": "updated", "fields": list(data.keys()), "at": datetime.now(timezone.utc).isoformat(), "by": actor.name})
     prof.history = hist
     record_audit_log(db, actor_id=actor.id, action="hr_update_profile", entity_type="hr_profile", entity_id=prof.id)
+    next_project = (prof.assigned_project or "").strip()
+    if prof.user_id and prof.user_id != actor.id and next_project and next_project != prev_project:
+        send_notification(
+            db,
+            user_id=prof.user_id,
+            title="Assigned to project",
+            body=f"You were added to project: {next_project}",
+            category="project",
+            link="/projects",
+            commit=False,
+        )
     db.commit()
     db.refresh(prof)
     return prof
@@ -614,6 +637,17 @@ def review_leave(
     rec.reviewed_by = actor.id
     rec.reviewed_at = datetime.now(timezone.utc)
     record_audit_log(db, actor_id=actor.id, action=f"hr_leave_{payload.status}", entity_type="hr_leave", entity_id=rec.id)
+    applicant = db.query(HrProfile).filter(HrProfile.id == rec.profile_id).first()
+    if applicant and applicant.user_id and applicant.user_id != actor.id:
+        send_notification(
+            db,
+            user_id=applicant.user_id,
+            title=f"Leave request {payload.status}",
+            body=f"Your {rec.leave_type} ({rec.start_date} – {rec.end_date}) was {payload.status} by {actor.name}.",
+            category="hr",
+            link="/my-leave",
+            commit=False,
+        )
     db.commit()
     db.refresh(rec)
     return rec
@@ -659,6 +693,17 @@ def create_evaluation(
     db.add(rec)
     db.flush()
     record_audit_log(db, actor_id=actor.id, action="hr_create_evaluation", entity_type="hr_evaluation", entity_id=rec.id)
+    eval_prof = db.query(HrProfile).filter(HrProfile.id == rec.profile_id).first()
+    if eval_prof and eval_prof.user_id and eval_prof.user_id != actor.id:
+        send_notification(
+            db,
+            user_id=eval_prof.user_id,
+            title="New evaluation feedback",
+            body=f"{actor.name} posted evaluation feedback for {rec.period} ({rec.rating}/5).",
+            category="hr",
+            link="/my-performance",
+            commit=False,
+        )
     db.commit()
     db.refresh(rec)
     return rec
@@ -680,6 +725,18 @@ def update_evaluation(
     for k, v in data.items():
         setattr(rec, k, v)
     record_audit_log(db, actor_id=actor.id, action="hr_update_evaluation", entity_type="hr_evaluation", entity_id=rec.id)
+    if "feedback" in data or "rating" in data or "status" in data:
+        eval_prof = db.query(HrProfile).filter(HrProfile.id == rec.profile_id).first()
+        if eval_prof and eval_prof.user_id and eval_prof.user_id != actor.id:
+            send_notification(
+                db,
+                user_id=eval_prof.user_id,
+                title="Evaluation feedback updated",
+                body=f"{actor.name} updated your evaluation for {rec.period} ({rec.rating}/5).",
+                category="hr",
+                link="/my-performance",
+                commit=False,
+            )
     db.commit()
     db.refresh(rec)
     return rec
@@ -1027,6 +1084,16 @@ def submit_my_leave(
     db.add(rec)
     db.flush()
     record_audit_log(db, actor_id=current_user.id, action="self_leave_request", entity_type="hr_leave", entity_id=rec.id)
+    notify_roles(
+        db,
+        role_slugs=["hr", "super_admin"],
+        exclude_user_id=current_user.id,
+        title=f"New leave request from {current_user.name}",
+        body=f"{leave_type}: {rec.start_date} to {rec.end_date}",
+        category="hr",
+        link="/hr/leave",
+        commit=False,
+    )
     db.commit()
     db.refresh(rec)
     return rec
@@ -1082,6 +1149,16 @@ def submit_my_progress(
     db.add(rec)
     db.flush()
     record_audit_log(db, actor_id=current_user.id, action="self_progress_submit", entity_type="hr_progress", entity_id=rec.id)
+    notify_roles(
+        db,
+        role_slugs=["hr", "super_admin"],
+        exclude_user_id=current_user.id,
+        title=f"Internship progress updated by {current_user.name}",
+        body=f"{title} ({pct}% complete)",
+        category="hr",
+        link="/hr/internship-progress",
+        commit=False,
+    )
     db.commit()
     db.refresh(rec)
     return rec

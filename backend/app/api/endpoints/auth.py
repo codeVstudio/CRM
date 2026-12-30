@@ -10,6 +10,7 @@ from app.schemas.user import UserCreate, UserResponse, Token
 from app.core import security
 from app.core.config import settings
 from app.api import deps
+from app.common.notifications import notify_roles
 from app.shared.audit import record_audit_log
 from app.shared.rbac import serialize_user
 
@@ -84,6 +85,16 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
     db.add(user)
     db.flush()
     record_audit_log(db, actor_id=user.id, action="register", entity_type="user", entity_id=user.id)
+    notify_roles(
+        db,
+        role_slugs=["hr", "super_admin"],
+        exclude_user_id=user.id,
+        title=f"New user registered: {user.name}",
+        body=f"{user.email} created an account pending activation.",
+        category="hr",
+        link="/hr/users",
+        commit=False,
+    )
     db.commit()
     db.refresh(user)
     return user

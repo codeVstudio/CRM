@@ -37,10 +37,13 @@ def notify_users(
     body: str,
     category: str = "system",
     link: Optional[str] = None,
+    exclude_user_id: Optional[int] = None,
     commit: bool = False,
 ) -> int:
     count = 0
     for uid in set(user_ids):
+        if exclude_user_id is not None and uid == exclude_user_id:
+            continue
         send_notification(db, user_id=uid, title=title, body=body, category=category, link=link, commit=False)
         count += 1
     if commit and count:
@@ -56,6 +59,7 @@ def notify_role(
     body: str,
     category: str = "system",
     link: Optional[str] = None,
+    exclude_user_id: Optional[int] = None,
     commit: bool = False,
 ) -> int:
     users = db.query(User).filter(User.role == role_slug, User.status == "active").all()
@@ -66,5 +70,35 @@ def notify_role(
         body=body,
         category=category,
         link=link,
+        exclude_user_id=exclude_user_id,
+        commit=commit,
+    )
+
+
+def notify_roles(
+    db: Session,
+    *,
+    role_slugs: Iterable[str],
+    title: str,
+    body: str,
+    category: str = "system",
+    link: Optional[str] = None,
+    exclude_user_id: Optional[int] = None,
+    extra_user_ids: Iterable[int] = (),
+    commit: bool = False,
+) -> int:
+    slugs = [s for s in set(role_slugs) if s]
+    uids: set[int] = set(extra_user_ids)
+    if slugs:
+        users = db.query(User.id).filter(User.role.in_(slugs), User.status == "active").all()
+        uids.update(row[0] for row in users)
+    return notify_users(
+        db,
+        user_ids=uids,
+        title=title,
+        body=body,
+        category=category,
+        link=link,
+        exclude_user_id=exclude_user_id,
         commit=commit,
     )

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.db.database import get_db
 from app.db.models import Activity, Task, Deal, User
 from app.api import deps
+from app.common.notifications import notify_roles, send_notification
 from app.shared.audit import record_audit_log
 from app.shared.rbac import require_permission, require_hr_or_super_admin, resolve_user_role
 
@@ -156,6 +157,16 @@ def create_task_v2(
     db.add(t)
     db.flush()
     record_audit_log(db, actor_id=user.id, action="create", entity_type="task", entity_id=t.id, company_id=t.company_id)
+    if t.assigned_user_id and t.assigned_user_id != user.id:
+        send_notification(
+            db,
+            user_id=t.assigned_user_id,
+            title="New task assigned",
+            body=f"{user.name} assigned you: {t.title}",
+            category="task",
+            link="/tasks",
+            commit=False,
+        )
     db.commit()
     db.refresh(t)
     return t
@@ -171,10 +182,35 @@ def update_task_v2(
     t = db.query(Task).filter(Task.id == task_id).first()
     if not t:
         raise HTTPException(status_code=404, detail="Task not found")
+    prev_assignee = t.assigned_user_id
+    prev_status = t.status
     for k in ["title", "description", "status", "priority", "due_date", "recurrence", "assigned_user_id"]:
         if k in payload:
             setattr(t, k, payload[k])
     record_audit_log(db, actor_id=user.id, action="update", entity_type="task", entity_id=t.id)
+    if t.assigned_user_id and t.assigned_user_id != prev_assignee and t.assigned_user_id != user.id:
+        send_notification(
+            db,
+            user_id=t.assigned_user_id,
+            title="New task assigned",
+            body=f"{user.name} assigned you: {t.title}",
+            category="task",
+            link="/tasks",
+            commit=False,
+        )
+    if prev_status != "done" and t.status == "done":
+        extra_ids = [t.creator_id] if t.creator_id else []
+        notify_roles(
+            db,
+            role_slugs=["hr", "super_admin"],
+            extra_user_ids=extra_ids,
+            exclude_user_id=user.id,
+            title="Task completed",
+            body=f"{user.name} completed: {t.title}",
+            category="task",
+            link="/tasks",
+            commit=False,
+        )
     db.commit()
     db.refresh(t)
     return t
