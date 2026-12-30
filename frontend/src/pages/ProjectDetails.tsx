@@ -77,8 +77,8 @@ export function ProjectDetails() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
   const role = resolveRole(user);
-  const isReadOnlyUser = role === 'user';
-  const canManage = role === 'super_admin' || role === 'admin' || role === 'hr';
+  const canManage = role === 'super_admin';
+  const isReadOnlyUser = !canManage;
 
   const [project, setProject] = useState<ProjectDetailResponse | null>(null);
   const [tasks, setTasks] = useState<ProjectTaskItem[]>([]);

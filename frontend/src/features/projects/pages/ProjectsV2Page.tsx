@@ -4,7 +4,7 @@ import { Clock, ExternalLink, Plus, Pencil, GitBranch } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatCurrency } from '@/lib/formatters';
 import { useAuthStore } from '@/store/auth';
-import { isFieldVisible, isHrOrSuperAdmin, resolveRole } from '@/lib/permissions';
+import { isFieldVisible, resolveRole } from '@/lib/permissions';
 import { useUiStore } from '@/store/ui';
 import { PageHeader } from '@/components/layout';
 import { DataTable, type DataTableColumn } from '@/components/data';
@@ -29,9 +29,9 @@ export function ProjectsV2Page() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const role = resolveRole(user);
-  const showBudget = role === 'super_admin' && isFieldVisible(user, 'projects', 'internal_cost');
-  const canEditRepo = isHrOrSuperAdmin(user);
-  const canCreateFromProposal = role === 'super_admin';
+  const isSuperAdmin = role === 'super_admin';
+  const showBudget = isSuperAdmin && isFieldVisible(user, 'projects', 'internal_cost');
+  const canManage = isSuperAdmin;
   const pushToast = useToastStore((s) => s.push);
   const addRecentItem = useUiStore((s) => s.addRecentItem);
 
@@ -119,25 +119,28 @@ export function ProjectsV2Page() {
       align: 'right',
       render: (p) => (
         <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-          {canEditRepo && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<Pencil size={13} />}
-              onClick={() => {
-                setEditTarget(p);
-                setRepoDraft(p.github_repo || '');
-              }}
-            >
-              Repo
-            </Button>
+          {canManage && (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Pencil size={13} />}
+                onClick={() => {
+                  setEditTarget(p);
+                  setRepoDraft(p.github_repo || '');
+                }}
+              >
+                Repo
+              </Button>
+              <Button size="sm" variant="outline" icon={<Clock size={13} />} onClick={() => setTimeTarget(p)}>
+                Log Time
+              </Button>
+            </>
           )}
-          <Button size="sm" variant="outline" icon={<Clock size={13} />} onClick={() => setTimeTarget(p)}>
-            Log Time
-          </Button>
           <Button
             size="sm"
             variant="ghost"
+            aria-label={`View ${p.title}`}
             icon={<ExternalLink size={13} />}
             onClick={() => navigate(`/projects/${p.id}`)}
           />
@@ -149,14 +152,16 @@ export function ProjectsV2Page() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={canEditRepo ? 'Projects & Delivery' : 'My Projects'}
+        title={canManage ? 'Projects & Delivery' : role === 'hr' ? 'Projects' : 'My Projects'}
         subtitle={
-          canEditRepo
+          canManage
             ? 'Milestones, time tracking, budget vs. actual cost, health monitoring, and deliverables.'
-            : 'Projects assigned to you, linked repositories, milestones, and logged hours.'
+            : role === 'hr'
+              ? 'Read-only directory of active company projects, linked repositories, health, and logged hours.'
+              : 'Projects assigned to you, linked repositories, milestones, and logged hours.'
         }
         actions={
-          canCreateFromProposal ? (
+          canManage ? (
             <Button size="sm" icon={<Plus size={14} />} onClick={() => navigate('/proposals')}>
               New from Proposal
             </Button>
@@ -179,65 +184,69 @@ export function ProjectsV2Page() {
         />
       )}
 
-      <Modal isOpen={Boolean(timeTarget)} onClose={() => setTimeTarget(null)} title={`Log Time — ${timeTarget?.title}`}>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!timeTarget) return;
-            await api.post(`/projects-v2/${timeTarget.id}/time`, {
-              hours: Number(hours) || 1,
-              billable: true,
-              notes,
-            });
-            setTimeTarget(null);
-            setNotes('');
-            pushToast({ title: 'Time entry logged & project cost updated', variant: 'success' });
-            void loadData();
-          }}
-          className="space-y-4"
-        >
-          <Input label="Hours" type="number" step="0.5" required value={hours} onChange={(e) => setHours(e.target.value)} />
-          <Input label="Work Notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Implemented feature..." />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="ghost" onClick={() => setTimeTarget(null)}>Cancel</Button>
-            <Button type="submit">Log Time</Button>
-          </div>
-        </form>
-      </Modal>
+      {canManage && (
+        <>
+          <Modal isOpen={Boolean(timeTarget)} onClose={() => setTimeTarget(null)} title={`Log Time — ${timeTarget?.title}`}>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!timeTarget) return;
+                await api.post(`/projects-v2/${timeTarget.id}/time`, {
+                  hours: Number(hours) || 1,
+                  billable: true,
+                  notes,
+                });
+                setTimeTarget(null);
+                setNotes('');
+                pushToast({ title: 'Time entry logged & project cost updated', variant: 'success' });
+                void loadData();
+              }}
+              className="space-y-4"
+            >
+              <Input label="Hours" type="number" step="0.5" required value={hours} onChange={(e) => setHours(e.target.value)} />
+              <Input label="Work Notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Implemented feature..." />
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="ghost" onClick={() => setTimeTarget(null)}>Cancel</Button>
+                <Button type="submit">Log Time</Button>
+              </div>
+            </form>
+          </Modal>
 
-      <Modal isOpen={Boolean(editTarget)} onClose={() => setEditTarget(null)} title={`Assign GitHub Repository — ${editTarget?.title}`}>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!editTarget) return;
-            try {
-              await api.patch(`/projects-v2/${editTarget.id}`, {
-                github_repo: repoDraft.trim() || null,
-              });
-              setEditTarget(null);
-              pushToast({ title: 'Project GitHub repository updated', variant: 'success' });
-              void loadData();
-            } catch (err) {
-              pushToast({ title: err instanceof Error ? err.message : 'Failed to update repository', variant: 'error' });
-            }
-          }}
-          className="space-y-4"
-        >
-          <Input
-            label="GitHub Repository (owner/repo)"
-            value={repoDraft}
-            onChange={(e) => setRepoDraft(e.target.value)}
-            placeholder="codeVstudio/quran_bytes"
-          />
-          <p className="text-xs text-cv-text-muted">
-            Interns and employees assigned to this project will verify their Daily Standup commits against this repository.
-          </p>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="ghost" onClick={() => setEditTarget(null)}>Cancel</Button>
-            <Button type="submit">Save Repository</Button>
-          </div>
-        </form>
-      </Modal>
+          <Modal isOpen={Boolean(editTarget)} onClose={() => setEditTarget(null)} title={`Assign GitHub Repository — ${editTarget?.title}`}>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!editTarget) return;
+                try {
+                  await api.patch(`/projects-v2/${editTarget.id}`, {
+                    github_repo: repoDraft.trim() || null,
+                  });
+                  setEditTarget(null);
+                  pushToast({ title: 'Project GitHub repository updated', variant: 'success' });
+                  void loadData();
+                } catch (err) {
+                  pushToast({ title: err instanceof Error ? err.message : 'Failed to update repository', variant: 'error' });
+                }
+              }}
+              className="space-y-4"
+            >
+              <Input
+                label="GitHub Repository (owner/repo)"
+                value={repoDraft}
+                onChange={(e) => setRepoDraft(e.target.value)}
+                placeholder="codeVstudio/quran_bytes"
+              />
+              <p className="text-xs text-cv-text-muted">
+                Interns and employees assigned to this project will verify their Daily Standup commits against this repository.
+              </p>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="ghost" onClick={() => setEditTarget(null)}>Cancel</Button>
+                <Button type="submit">Save Repository</Button>
+              </div>
+            </form>
+          </Modal>
+        </>
+      )}
     </div>
   );
 }

@@ -8,7 +8,7 @@ from app.db.database import get_db
 from app.db.models import Project, Milestone, Deliverable, TimeEntry, Company, User, Task, HrProfile
 from app.api import deps
 from app.shared.audit import record_audit_log
-from app.shared.rbac import require_permission, resolve_user_role
+from app.shared.rbac import require_permission, require_super_admin, resolve_user_role
 
 router = APIRouter()
 
@@ -203,7 +203,7 @@ def update_project_v2(
     project_id: int,
     payload: ProjectUpdatePayload,
     db: Session = Depends(get_db),
-    user: User = Depends(require_permission("projects.edit")),
+    user: User = Depends(require_super_admin),
 ):
     proj = db.query(Project).filter(Project.id == project_id).first()
     if not proj:
@@ -264,7 +264,7 @@ def log_project_time(
     project_id: int,
     payload: TimeEntryPayload,
     db: Session = Depends(get_db),
-    user: User = Depends(require_permission("projects.edit")),
+    user: User = Depends(require_super_admin),
 ):
     proj = db.query(Project).filter(Project.id == project_id).first()
     if not proj:
