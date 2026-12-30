@@ -97,7 +97,7 @@ export function MyTeamPage() {
     );
   }, [data.members, search]);
 
-  const assignedLabel = data.my_team_name || data.my_assigned_project;
+  const hasAssignedTeam = Boolean(data.my_team_name && data.my_team_name.trim());
 
   return (
     <div className="space-y-6 pb-10">
@@ -116,21 +116,21 @@ export function MyTeamPage() {
         }
       />
 
-      {/* Top Highlight Banner (Assigned Team / Project & Reporting Mentor) */}
-      {(assignedLabel || data.my_mentor_name) && (
+      {/* Top Highlight Banner (Assigned Team & Reporting Mentor) */}
+      {(hasAssignedTeam || data.my_mentor_name) && (
         <section className="cv-card rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border border-cv-primary-border/60">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1 min-w-0">
-            {assignedLabel && (
+            {hasAssignedTeam && (
               <div className="flex items-center gap-3 min-w-0">
                 <span className="w-10 h-10 rounded-xl bg-cv-primary-light text-cv-primary flex items-center justify-center shrink-0">
                   <FolderGit2 size={18} />
                 </span>
                 <div className="min-w-0">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-cv-text-muted">
-                    {data.my_team_name ? 'Assigned Team' : 'Assigned Project'}
+                    Assigned Team
                   </p>
                   <p className="text-sm font-semibold text-cv-text-primary truncate">
-                    {assignedLabel}
+                    {data.my_team_name}
                   </p>
                 </div>
               </div>
@@ -202,16 +202,20 @@ export function MyTeamPage() {
             </div>
           ))}
         </div>
+      ) : !hasAssignedTeam || data.members.length === 0 ? (
+        <div className="cv-card rounded-2xl p-10">
+          <EmptyState
+            icon={<Users size={26} />}
+            title="No team assigned yet"
+            description="No team assigned yet — HR will assign you to a project team soon."
+          />
+        </div>
       ) : filteredMembers.length === 0 ? (
         <div className="cv-card rounded-2xl p-10">
           <EmptyState
             icon={<Users size={26} />}
-            title={data.members.length === 0 ? 'No squad teammates assigned yet' : 'No matching teammates'}
-            description={
-              data.members.length === 0
-                ? 'Teammates assigned to your project or team will appear here automatically.'
-                : 'Try adjusting your search query.'
-            }
+            title="No matching teammates"
+            description="Try adjusting your search query."
           />
         </div>
       ) : (

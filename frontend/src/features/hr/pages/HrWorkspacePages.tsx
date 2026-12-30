@@ -53,6 +53,7 @@ interface HrProfileRow {
   status: string;
   mentor_name?: string | null;
   assigned_project?: string | null;
+  team_name?: string | null;
   github_username?: string | null;
   github_repo?: string | null;
   start_date?: string | null;
@@ -73,6 +74,10 @@ export function HrPeoplePage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<HrProfileRow | null>(null);
   const [saving, setSaving] = useState(false);
+  const [teamModalOpen, setTeamModalOpen] = useState(false);
+  const [teamNameDraft, setTeamNameDraft] = useState('');
+  const [teamMemberIds, setTeamMemberIds] = useState<number[]>([]);
+  const [savingTeam, setSavingTeam] = useState(false);
 
   const [form, setForm] = useState({
     person_type: 'intern',
@@ -83,6 +88,7 @@ export function HrPeoplePage() {
     designation: '',
     mentor_name: '',
     assigned_project: '',
+    team_name: '',
     github_username: '',
     github_repo: '',
     start_date: '',
@@ -117,11 +123,65 @@ export function HrPeoplePage() {
         p.full_name.toLowerCase().includes(q) ||
         p.email.toLowerCase().includes(q) ||
         (p.department || '').toLowerCase().includes(q) ||
+        (p.team_name || '').toLowerCase().includes(q) ||
         (p.assigned_project || '').toLowerCase().includes(q) ||
         (p.github_username || '').toLowerCase().includes(q)
       );
     });
   }, [profiles, filterType, search]);
+
+  const existingTeams = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of profiles) {
+      const t = (p.team_name || '').trim();
+      if (t) set.add(t);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [profiles]);
+
+  const selectTeamToEdit = (name: string) => {
+    setTeamNameDraft(name);
+    const key = name.trim().toLowerCase();
+    if (!key) {
+      setTeamMemberIds([]);
+      return;
+    }
+    setTeamMemberIds(
+      profiles.filter((p) => (p.team_name || '').trim().toLowerCase() === key).map((p) => p.id)
+    );
+  };
+
+  const openManageTeams = () => {
+    const initial = existingTeams[0] || '';
+    selectTeamToEdit(initial);
+    setTeamModalOpen(true);
+  };
+
+  const handleSaveTeam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = teamNameDraft.trim();
+    if (!cleaned) {
+      pushToast({ title: 'Enter a team name', variant: 'error' });
+      return;
+    }
+    setSavingTeam(true);
+    try {
+      const res = await api.post<{ team_name: string; assigned_count: number; removed_count: number }>(
+        '/hr/teams/assign',
+        { team_name: cleaned, profile_ids: teamMemberIds }
+      );
+      pushToast({
+        title: `Saved "${res.team_name}" (${res.assigned_count} assigned)`,
+        variant: 'success',
+      });
+      setTeamModalOpen(false);
+      await load();
+    } catch (err) {
+      pushToast({ title: err instanceof Error ? err.message : 'Failed to save team', variant: 'error' });
+    } finally {
+      setSavingTeam(false);
+    }
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -134,6 +194,7 @@ export function HrPeoplePage() {
       designation: '',
       mentor_name: '',
       assigned_project: '',
+      team_name: '',
       github_username: '',
       github_repo: '',
       start_date: '',
@@ -155,6 +216,7 @@ export function HrPeoplePage() {
       designation: p.designation || '',
       mentor_name: p.mentor_name || '',
       assigned_project: p.assigned_project || '',
+      team_name: p.team_name || '',
       github_username: p.github_username || '',
       github_repo: p.github_repo || '',
       start_date: p.start_date || '',
@@ -177,6 +239,7 @@ export function HrPeoplePage() {
           designation: form.designation.trim() || null,
           mentor_name: form.mentor_name.trim() || null,
           assigned_project: form.assigned_project.trim() || null,
+          team_name: form.team_name.trim() || null,
           github_username: form.github_username.trim() || null,
           github_repo: form.github_repo.trim() || null,
           start_date: form.start_date || null,
@@ -193,6 +256,7 @@ export function HrPeoplePage() {
           designation: form.designation.trim() || null,
           mentor_name: form.mentor_name.trim() || null,
           assigned_project: form.assigned_project.trim() || null,
+          team_name: form.team_name.trim() || null,
           github_username: form.github_username.trim() || null,
           github_repo: form.github_repo.trim() || null,
           start_date: form.start_date || null,
@@ -245,6 +309,16 @@ export function HrPeoplePage() {
       ),
     },
     {
+      key: 'team',
+      header: 'Team',
+      render: (p) =>
+        p.team_name ? (
+          <Badge variant="primary">{p.team_name}</Badge>
+        ) : (
+          <span className="text-xs text-cv-text-muted">Unassigned</span>
+        ),
+    },
+    {
       key: 'mentor',
       header: 'Mentor',
       render: (p) => <span className="text-xs text-cv-text-secondary">{p.mentor_name || '—'}</span>,
@@ -295,9 +369,12 @@ export function HrPeoplePage() {
         title="People Management"
         subtitle="Unified directory of Interns & Full-Time Employees with project, mentor, and GitHub assignments."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" icon={<RefreshCw size={14} />} onClick={() => void load()}>
               Refresh
+            </Button>
+            <Button variant="outline" size="sm" icon={<Users size={14} />} onClick={openManageTeams}>
+              Manage Teams
             </Button>
             <Button size="sm" icon={<UserPlus size={14} />} onClick={openCreate}>
               Add Person
@@ -415,6 +492,12 @@ export function HrPeoplePage() {
               onChange={(e) => setForm({ ...form, assigned_project: e.target.value })}
             />
             <Input
+              label="Team Name"
+              placeholder="e.g. Quran Bytes Squad"
+              value={form.team_name}
+              onChange={(e) => setForm({ ...form, team_name: e.target.value })}
+            />
+            <Input
               label="GitHub Username"
               placeholder="e.g. octocat"
               value={form.github_username}
@@ -466,6 +549,117 @@ export function HrPeoplePage() {
             </Button>
             <Button type="submit" loading={saving}>
               {editing ? 'Save Changes' : 'Add Person'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={teamModalOpen}
+        onClose={() => setTeamModalOpen(false)}
+        title="Manage Teams"
+        description="Create a squad or edit an existing team. Only checked members appear together on My Team (/my-team)."
+        maxWidth="lg"
+      >
+        <form onSubmit={handleSaveTeam} className="space-y-4">
+          {existingTeams.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-cv-text-secondary">Existing Teams</p>
+              <div className="flex flex-wrap gap-1.5">
+                {existingTeams.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => selectTeamToEdit(t)}
+                    className={cn(
+                      'px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer',
+                      teamNameDraft.trim().toLowerCase() === t.toLowerCase()
+                        ? 'bg-cv-btn-primary text-white border-transparent'
+                        : 'bg-cv-surface-subtle text-cv-text-secondary border-cv-border hover:bg-cv-surface-hover'
+                    )}
+                  >
+                    {t}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTeamNameDraft('');
+                    setTeamMemberIds([]);
+                  }}
+                  className="px-2.5 py-1 rounded-full text-xs font-medium border border-dashed border-cv-border text-cv-primary hover:border-cv-primary cursor-pointer"
+                >
+                  + New Team
+                </button>
+              </div>
+            </div>
+          )}
+
+          <Input
+            label="Team Name *"
+            required
+            placeholder="e.g. Quran Bytes Squad, Core Web Team"
+            value={teamNameDraft}
+            onChange={(e) => setTeamNameDraft(e.target.value)}
+          />
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium text-cv-text-secondary">
+                Select Interns &amp; Employees
+              </p>
+              <span className="text-[11px] font-mono text-cv-text-muted">
+                {teamMemberIds.length} selected
+              </span>
+            </div>
+            <div className="max-h-64 overflow-y-auto divide-y divide-cv-border/60 rounded-xl border border-cv-border bg-cv-surface-subtle">
+              {profiles.length === 0 ? (
+                <p className="p-4 text-xs text-cv-text-muted text-center">No profiles available yet.</p>
+              ) : (
+                profiles.map((p) => {
+                  const checked = teamMemberIds.includes(p.id);
+                  return (
+                    <label
+                      key={p.id}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-cv-surface-hover cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setTeamMemberIds((prev) =>
+                              checked ? prev.filter((id) => id !== p.id) : [...prev, p.id]
+                            )
+                          }
+                          className="rounded border-cv-border accent-cv-primary shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-cv-text-primary truncate">
+                            {p.full_name}
+                          </p>
+                          <p className="text-[11px] text-cv-text-muted truncate">
+                            {p.person_type === 'intern' ? 'Intern' : 'Employee'}
+                            {p.team_name ? ` · Currently in ${p.team_name}` : ' · Unassigned'}
+                          </p>
+                        </div>
+                      </div>
+                      <Badge variant={p.person_type === 'intern' ? 'warning' : 'primary'}>
+                        {p.person_type === 'intern' ? 'Intern' : 'Employee'}
+                      </Badge>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-cv-border">
+            <Button type="button" variant="ghost" onClick={() => setTeamModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={savingTeam}>
+              Save Team
             </Button>
           </div>
         </form>

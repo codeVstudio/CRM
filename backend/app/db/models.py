@@ -795,6 +795,7 @@ class HrProfile(Base):
     status = Column(String, default="active", nullable=False)  # active, onboarding, completed, inactive
     mentor_name = Column(String, nullable=True)
     assigned_project = Column(String, nullable=True)
+    team_name = Column(String, nullable=True, index=True)
     start_date = Column(String, nullable=True)
     end_date = Column(String, nullable=True)
     history = Column(JSON, default=list, nullable=True)

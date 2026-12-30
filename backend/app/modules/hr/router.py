@@ -63,6 +63,7 @@ class ProfileCreate(BaseModel):
     status: str = "active"
     mentor_name: Optional[str] = None
     assigned_project: Optional[str] = None
+    team_name: Optional[str] = None
     github_username: Optional[str] = None
     github_repo: Optional[str] = None
     start_date: Optional[str] = None
@@ -80,6 +81,7 @@ class ProfileUpdate(BaseModel):
     status: Optional[str] = None
     mentor_name: Optional[str] = None
     assigned_project: Optional[str] = None
+    team_name: Optional[str] = None
     github_username: Optional[str] = None
     github_repo: Optional[str] = None
     start_date: Optional[str] = None
@@ -285,6 +287,7 @@ def list_profiles(
             HrProfile.full_name.ilike(term)
             | HrProfile.email.ilike(term)
             | HrProfile.department.ilike(term)
+            | HrProfile.team_name.ilike(term)
             | HrProfile.mentor_name.ilike(term)
         )
     profiles = q.order_by(HrProfile.created_at.desc()).all()
@@ -311,6 +314,7 @@ def list_profiles(
             "status": p.status,
             "mentor_name": p.mentor_name,
             "assigned_project": p.assigned_project,
+            "team_name": p.team_name,
             "github_username": p.github_username,
             "github_repo": p.github_repo,
             "start_date": p.start_date,
@@ -401,6 +405,7 @@ def create_profile(
             status=payload.status,
             mentor_name=payload.mentor_name,
             assigned_project=payload.assigned_project,
+            team_name=(payload.team_name or "").strip() or None,
             github_username=(payload.github_username or "").strip().lstrip("@") or None,
             github_repo=(payload.github_repo or "").strip() or None,
             start_date=payload.start_date,
@@ -447,6 +452,8 @@ def update_profile(
         data["github_username"] = (data["github_username"] or "").strip().lstrip("@") or None
     if "github_repo" in data:
         data["github_repo"] = (data["github_repo"] or "").strip() or None
+    if "team_name" in data:
+        data["team_name"] = (data["team_name"] or "").strip() or None
     for k, v in data.items():
         setattr(prof, k, v)
     if "github_username" in data and prof.user_id:
@@ -989,6 +996,7 @@ def _serialize_own_profile(prof: Optional[HrProfile]) -> Optional[dict]:
         "status": prof.status,
         "mentor_name": prof.mentor_name,
         "assigned_project": prof.assigned_project,
+        "team_name": prof.team_name,
         "github_username": prof.github_username,
         "github_repo": prof.github_repo,
         "start_date": prof.start_date,
@@ -1254,6 +1262,64 @@ def get_my_performance(
     return {"profile": _serialize_own_profile(prof), "evaluations": evaluations}
 
 
+class TeamAssignPayload(BaseModel):
+    team_name: str
+    profile_ids: list[int] = []
+
+
+@router.post("/teams/assign")
+def assign_team_members(
+    payload: TeamAssignPayload,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    team_name = (payload.team_name or "").strip()
+    if not team_name:
+        raise HTTPException(status_code=400, detail="Team name is required.")
+    target_ids = {int(pid) for pid in payload.profile_ids}
+    team_key = team_name.lower()
+
+    all_profiles = db.query(HrProfile).all()
+    added_user_ids: list[int] = []
+    assigned_count = 0
+    removed_count = 0
+
+    for p in all_profiles:
+        prev_team = (p.team_name or "").strip()
+        prev_key = prev_team.lower()
+        if p.id in target_ids:
+            if prev_key != team_key:
+                p.team_name = team_name
+                if p.user_id and p.user_id != actor.id:
+                    added_user_ids.append(p.user_id)
+            else:
+                p.team_name = team_name
+            assigned_count += 1
+        elif prev_key == team_key:
+            p.team_name = None
+            removed_count += 1
+
+    record_audit_log(
+        db,
+        actor_id=actor.id,
+        action="hr_assign_team",
+        entity_type="hr_team",
+        details={"team_name": team_name, "assigned": assigned_count, "removed": removed_count},
+    )
+    for uid in set(added_user_ids):
+        send_notification(
+            db,
+            user_id=uid,
+            title=f"Added to team: {team_name}",
+            body=f"{actor.name} assigned you to the {team_name} squad.",
+            category="project",
+            link="/my-team",
+            commit=False,
+        )
+    db.commit()
+    return {"team_name": team_name, "assigned_count": assigned_count, "removed_count": removed_count}
+
+
 @router.get("/my-team")
 def get_my_team(
     db: Session = Depends(get_db),
@@ -1272,16 +1338,12 @@ def get_my_team(
         else {}
     )
     my_prof = profs_map.get(current_user.id) or _get_own_hr_profile(db, current_user)
-    caller_role = resolve_user_role(current_user)
 
-    my_team_name = ((getattr(my_prof, "team_name", None) or "").strip() or None) if my_prof else None
+    my_team_name = ((my_prof.team_name or "").strip() or None) if my_prof else None
     my_assigned_project = ((my_prof.assigned_project or "").strip() or None) if my_prof else None
     my_mentor_name = ((my_prof.mentor_name or "").strip() or None) if my_prof else None
 
-    my_team_key = my_team_name.lower() if my_team_name else ""
-    my_proj_key = my_assigned_project.lower() if my_assigned_project else ""
-
-    # Resolve mentor user ID separately so "Message Mentor" still works when mentor is HR / Co-Founder
+    # Resolve mentor user ID separately so "Message Mentor" works even when mentor is HR / Co-Founder
     my_mentor_id: Optional[int] = None
     if my_mentor_name:
         mentor_key = my_mentor_name.lower()
@@ -1290,6 +1352,18 @@ def get_my_team(
                 my_mentor_id = u.id
                 break
 
+    # Strict team_name rule: NO fallback to assigned_project
+    if not my_team_name:
+        return {
+            "my_team_name": None,
+            "my_mentor_name": my_mentor_name,
+            "my_mentor_id": my_mentor_id,
+            "my_assigned_project": my_assigned_project,
+            "message": "You have not been assigned to a team yet by HR",
+            "members": [],
+        }
+
+    my_team_key = my_team_name.lower()
     members = []
     for u in users:
         role = resolve_user_role(u)
@@ -1298,21 +1372,11 @@ def get_my_team(
             continue
 
         prof = profs_map.get(u.id)
-        member_team = ((getattr(prof, "team_name", None) or "").strip() or None) if prof else None
-        member_proj = ((prof.assigned_project or "").strip() or None) if prof else None
-
-        if caller_role == "user":
-            if my_team_key:
-                if (member_team or "").lower() != my_team_key:
-                    continue
-            elif my_proj_key:
-                if (member_proj or "").lower() != my_proj_key:
-                    continue
-            else:
-                continue
+        member_team = ((prof.team_name or "").strip() or None) if prof else None
+        if not member_team or member_team.lower() != my_team_key:
+            continue
 
         display_role = "Intern" if (prof and prof.person_type == "intern") else "Employee"
-
         members.append(
             {
                 "id": u.id,
@@ -1323,7 +1387,7 @@ def get_my_team(
                 "team_name": member_team,
                 "department": (prof.department if prof and prof.department else u.department),
                 "designation": (prof.designation if prof and prof.designation else u.designation),
-                "assigned_project": member_proj,
+                "assigned_project": (prof.assigned_project if prof else None),
                 "mentor_name": prof.mentor_name if prof else None,
                 "github_username": (
                     prof.github_username if prof and prof.github_username else u.github_username
@@ -1348,6 +1412,7 @@ class ConvertCandidatePayload(BaseModel):
     designation: Optional[str] = None
     mentor_name: Optional[str] = None
     assigned_project: Optional[str] = None
+    team_name: Optional[str] = None
     github_username: Optional[str] = None
     github_repo: Optional[str] = None
     start_date: Optional[str] = None
@@ -1408,6 +1473,7 @@ def convert_candidate_to_profile(
             status="active",
             mentor_name=payload.mentor_name,
             assigned_project=payload.assigned_project,
+            team_name=(payload.team_name or "").strip() or None,
             github_username=(payload.github_username or "").strip().lstrip("@") or None,
             github_repo=(payload.github_repo or "").strip() or None,
             start_date=payload.start_date,
