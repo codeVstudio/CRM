@@ -39,6 +39,7 @@ const MyLeavePage = lazy(() => import('@/features/hr').then((m) => ({ default: m
 const MyInternshipProgressPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.MyInternshipProgressPage })));
 const MyPerformancePage = lazy(() => import('@/features/hr').then((m) => ({ default: m.MyPerformancePage })));
 const LearningResourcesPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.LearningResourcesPage })));
+const MyTeamPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.MyTeamPage })));
 const SettingsV2Page = lazy(() => import('@/features/settings').then((m) => ({ default: m.SettingsV2Page })));
 const AiAssistPage = lazy(() => import('@/features/ai-assist').then((m) => ({ default: m.AiAssistPage })));
 const DailyStandupPage = lazy(() => import('@/features/daily-logs').then((m) => ({ default: m.DailyStandupPage })));
@@ -100,6 +101,7 @@ function App() {
             <Route path="/project-briefs" element={<ModuleGuard moduleId="briefs"><BriefsPage /></ModuleGuard>} />
             <Route path="/proposals" element={<ModuleGuard moduleId="proposals"><ProposalsPage /></ModuleGuard>} />
             <Route path="/projects" element={<ModuleGuard moduleId="projects"><ProjectsV2Page /></ModuleGuard>} />
+            <Route path="/my-team" element={<ModuleGuard moduleId="my-team"><MyTeamPage /></ModuleGuard>} />
             <Route path="/projects/:id" element={<ModuleGuard moduleId="projects"><ProjectDetails /></ModuleGuard>} />
             <Route path="/contracts" element={<ModuleGuard moduleId="contracts"><ContractsPage /></ModuleGuard>} />
             <Route path="/finance" element={<ModuleGuard moduleId="finance"><FinanceV2Page /></ModuleGuard>} />

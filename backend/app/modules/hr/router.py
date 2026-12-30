@@ -18,7 +18,7 @@ from app.db.models import (
 from app.api import deps
 from app.common.notifications import notify_roles, send_notification
 from app.core import security
-from app.shared.rbac import require_hr_or_super_admin
+from app.shared.rbac import require_hr_or_super_admin, resolve_user_role
 from app.shared.audit import record_audit_log
 
 router = APIRouter()
@@ -1179,3 +1179,61 @@ def get_my_performance(
         .all()
     )
     return {"profile": _serialize_own_profile(prof), "evaluations": evaluations}
+
+
+@router.get("/my-team")
+def get_my_team(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    users = (
+        db.query(User)
+        .filter(User.status == "active")
+        .order_by(User.name.asc())
+        .all()
+    )
+    user_ids = [u.id for u in users]
+    profs_map = (
+        {p.user_id: p for p in db.query(HrProfile).filter(HrProfile.user_id.in_(user_ids)).all()}
+        if user_ids
+        else {}
+    )
+    my_prof = profs_map.get(current_user.id) or _get_own_hr_profile(db, current_user)
+
+    members = []
+    for u in users:
+        prof = profs_map.get(u.id)
+        role = resolve_user_role(u)
+        if role == "super_admin":
+            display_role = "Co-Founder"
+        elif role == "admin":
+            display_role = "Admin"
+        elif role == "hr":
+            display_role = "HR"
+        elif prof and prof.person_type == "intern":
+            display_role = "Intern"
+        else:
+            display_role = "Employee"
+
+        members.append(
+            {
+                "id": u.id,
+                "name": u.name,
+                "email": u.email,
+                "display_role": display_role,
+                "person_type": prof.person_type if prof else None,
+                "department": (prof.department if prof and prof.department else u.department),
+                "designation": (prof.designation if prof and prof.designation else u.designation),
+                "assigned_project": prof.assigned_project if prof else None,
+                "mentor_name": prof.mentor_name if prof else None,
+                "github_username": (
+                    prof.github_username if prof and prof.github_username else u.github_username
+                ),
+            }
+        )
+
+    return {
+        "my_mentor_name": my_prof.mentor_name if my_prof else None,
+        "my_assigned_project": my_prof.assigned_project if my_prof else None,
+        "members": members,
+    }

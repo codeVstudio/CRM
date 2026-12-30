@@ -6,3 +6,4 @@ export { MyLeavePage } from './pages/MyLeavePage';
 export { MyInternshipProgressPage } from './pages/MyInternshipProgressPage';
 export { MyPerformancePage } from './pages/MyPerformancePage';
 export { LearningResourcesPage } from './pages/LearningResourcesPage';
+export { MyTeamPage } from './pages/MyTeamPage';

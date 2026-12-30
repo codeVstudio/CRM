@@ -27,7 +27,7 @@ export const ROLE_PERMISSIONS: Record<'super_admin' | 'admin' | 'hr' | 'user', P
   },
   hr: {
     modules: [
-      'home', 'daily-logs', 'tasks', 'activities', 'calendar',
+      'home', 'my-team', 'daily-logs', 'tasks', 'activities', 'calendar',
       'messages', 'files', 'notifications', 'search',
       'hr-dashboard', 'hr-recruitment', 'hr-employees', 'hr-interns',
       'hr-onboarding', 'hr-attendance', 'hr-leave', 'hr-performance',
@@ -47,7 +47,7 @@ export const ROLE_PERMISSIONS: Record<'super_admin' | 'admin' | 'hr' | 'user', P
   },
   user: {
     modules: [
-      'home', 'daily-logs', 'projects', 'tasks', 'activities', 'calendar',
+      'home', 'my-team', 'daily-logs', 'projects', 'tasks', 'activities', 'calendar',
       'messages', 'files', 'notifications', 'search',
       'my-attendance', 'my-leave', 'my-progress', 'my-performance', 'resources', 'settings',
     ],
@@ -66,6 +66,7 @@ export const ROLE_PERMISSIONS: Record<'super_admin' | 'admin' | 'hr' | 'user', P
 
 export const SELF_SERVICE_USER_MODULES = new Set([
   'home',
+  'my-team',
   'notifications',
   'calendar',
   'daily-logs',
@@ -169,6 +170,7 @@ export function hasPermission(user: UserLike, permissionKey: string): boolean {
 
 export function canAccessModule(user: UserLike, moduleId: string): boolean {
   if (!user) return false;
+  if (moduleId === 'my-team') return true;
   if (isSuperAdmin(user)) return true;
   const role = resolveRole(user);
   // Standard self-service workspace items are always available to user accounts
