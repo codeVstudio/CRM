@@ -15,11 +15,6 @@ function applyTheme(theme: ThemeMode, persist = true) {
   const root = document.documentElement;
   if (theme === 'dark') {
     root.classList.add('dark');
-    // Keep dark mode dim strong even if user chose a lower light-mode dim setting
-    const storedDim = Number(localStorage.getItem('codevstudio-wallpaper-dim') || '0');
-    if (storedDim && storedDim < 84) {
-      root.style.removeProperty('--wallpaper-dim');
-    }
     const storedAccent = (localStorage.getItem('codevstudio-accent') || '').trim().toLowerCase();
     const hexMatch = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(storedAccent);
     const lum = hexMatch
@@ -31,11 +26,6 @@ function applyTheme(theme: ThemeMode, persist = true) {
     }
   } else {
     root.classList.remove('dark');
-    const storedDim = localStorage.getItem('codevstudio-wallpaper-dim');
-    if (storedDim) {
-      const clamped = Math.min(100, Math.max(0, Number(storedDim)));
-      root.style.setProperty('--wallpaper-dim', (clamped / 100).toFixed(2));
-    }
   }
   root.dataset.theme = theme;
   root.style.colorScheme = theme;

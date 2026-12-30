@@ -29,10 +29,16 @@ interface UiState {
 
 export const USER_DEFAULT_WALLPAPER_DIM = 80;
 
+export function getWallpaperDimStorageKey(userId?: number | null): string {
+  return typeof userId === 'number'
+    ? `codevstudio-wallpaper-dim-${userId}`
+    : 'codevstudio-wallpaper-dim';
+}
+
 function applyDim(dim: number) {
   if (typeof document === 'undefined') return;
   const user = useAuthStore.getState().user;
-  if (user && resolveRole(user) !== 'super_admin') {
+  if (!user || resolveRole(user) !== 'super_admin') {
     document.documentElement.style.setProperty(
       '--wallpaper-dim',
       (USER_DEFAULT_WALLPAPER_DIM / 100).toFixed(2)
@@ -41,7 +47,7 @@ function applyDim(dim: number) {
   }
   const clamped = Math.min(100, Math.max(0, dim));
   document.documentElement.style.setProperty('--wallpaper-dim', (clamped / 100).toFixed(2));
-  localStorage.setItem('codevstudio-wallpaper-dim', String(clamped));
+  localStorage.setItem(getWallpaperDimStorageKey(user.id), String(clamped));
 }
 
 function hexLuminance(hex: string): number | null {
@@ -72,10 +78,17 @@ function applyAccent(color: string) {
 const storedDim =
   typeof window !== 'undefined'
     ? (() => {
-        const raw = localStorage.getItem('codevstudio-wallpaper-dim');
-        return raw !== null && !Number.isNaN(Number(raw)) ? Number(raw) : 35;
+        const user = useAuthStore.getState().user;
+        if (!user || resolveRole(user) !== 'super_admin') {
+          return USER_DEFAULT_WALLPAPER_DIM;
+        }
+        const raw = localStorage.getItem(getWallpaperDimStorageKey(user.id));
+        const parsed = raw !== null && raw.trim() !== '' ? Number(raw) : NaN;
+        return Number.isFinite(parsed)
+          ? Math.min(100, Math.max(0, parsed))
+          : USER_DEFAULT_WALLPAPER_DIM;
       })()
-    : 35;
+    : USER_DEFAULT_WALLPAPER_DIM;
 const storedAccent =
   typeof window !== 'undefined'
     ? localStorage.getItem('codevstudio-accent') || '#0066FF'
@@ -118,25 +131,29 @@ export const useUiStore = create<UiState>((set) => ({
     }),
   setWallpaperDim: (dim) => {
     const user = useAuthStore.getState().user;
-    if (user && resolveRole(user) !== 'super_admin') {
+    if (!user || resolveRole(user) !== 'super_admin') {
       applyDim(USER_DEFAULT_WALLPAPER_DIM);
+      set({ wallpaperDim: USER_DEFAULT_WALLPAPER_DIM });
       return;
     }
-    applyDim(dim);
-    set({ wallpaperDim: dim });
+    const clamped = Math.min(100, Math.max(0, dim));
+    applyDim(clamped);
+    set({ wallpaperDim: clamped });
   },
   setBranding: ({ companyName, accentColor, wallpaperDim }) =>
     set((s) => {
       const user = useAuthStore.getState().user;
-      const canCustomizeDim = !user || resolveRole(user) === 'super_admin';
-      if (typeof wallpaperDim === 'number') applyDim(canCustomizeDim ? wallpaperDim : USER_DEFAULT_WALLPAPER_DIM);
+      const canCustomizeDim = Boolean(user && resolveRole(user) === 'super_admin');
+      const clampedDim =
+        typeof wallpaperDim === 'number' ? Math.min(100, Math.max(0, wallpaperDim)) : undefined;
+      if (clampedDim !== undefined) applyDim(canCustomizeDim ? clampedDim : USER_DEFAULT_WALLPAPER_DIM);
       if (accentColor) applyAccent(accentColor);
       if (companyName) localStorage.setItem('codevstudio-company-name', companyName);
       return {
         companyName: companyName ?? s.companyName,
         accentColor: accentColor ?? s.accentColor,
         wallpaperDim:
-          canCustomizeDim && typeof wallpaperDim === 'number' ? wallpaperDim : s.wallpaperDim,
+          canCustomizeDim && clampedDim !== undefined ? clampedDim : s.wallpaperDim,
       };
     }),
   addRecentItem: (item) =>

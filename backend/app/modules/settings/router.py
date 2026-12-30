@@ -64,7 +64,7 @@ def get_system_settings(db: Session = Depends(get_db)):
     defaults: dict[str, Any] = {
         "company_name": "codeVstudio",
         "accent_color": "#0066FF",
-        "wallpaper_dim": 82,
+        "wallpaper_dim": 80,
         "default_currency": "INR",
         "default_tax_rate": 18.0,
         "invoice_prefix": "INV-2026-",

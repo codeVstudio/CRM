@@ -7,8 +7,8 @@
   --brand-cyan: #00aaff;
   --brand-slate: #3c4450;
 
-  /* Wallpaper dim (0-100%, default 35) */
-  --wallpaper-dim: 0.35;
+  /* Wallpaper dim (0-100%, default 80) */
+  --wallpaper-dim: 0.80;
   --wallpaper-tint: 248, 251, 255;
 
   /* Frosted Glass & Surfaces — Light */
@@ -70,7 +70,7 @@
 
 .dark {
   color-scheme: dark;
-  --wallpaper-dim: 0.35;
+  --wallpaper-dim: 0.80;
   --wallpaper-tint: 3, 10, 26;
 
   --cv-bg: #050b18;

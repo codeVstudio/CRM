@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { Save, Plus, Lock } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useThemeStore } from '@/store/theme';
@@ -28,6 +28,46 @@ export function SettingsV2Page() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [changingPwd, setChangingPwd] = useState(false);
+  const dimSaveTimerRef = useRef<number | null>(null);
+  const pendingDimRef = useRef<number | null>(null);
+
+  const persistDimToBackend = useCallback((nextDim: number) => {
+    void api
+      .put('/settings-v2/system', {
+        category: 'appearance',
+        settings: { wallpaper_dim: nextDim },
+      })
+      .catch(() => {
+        // local preference remains persisted in user-scoped localStorage
+      });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (dimSaveTimerRef.current !== null) {
+        window.clearTimeout(dimSaveTimerRef.current);
+        dimSaveTimerRef.current = null;
+        if (pendingDimRef.current !== null) {
+          persistDimToBackend(pendingDimRef.current);
+          pendingDimRef.current = null;
+        }
+      }
+    };
+  }, [persistDimToBackend]);
+
+  const handleWallpaperDimChange = (nextDim: number) => {
+    if (!isSuperAdmin) return;
+    setWallpaperDim(nextDim);
+    pendingDimRef.current = nextDim;
+    if (dimSaveTimerRef.current !== null) {
+      window.clearTimeout(dimSaveTimerRef.current);
+    }
+    dimSaveTimerRef.current = window.setTimeout(() => {
+      dimSaveTimerRef.current = null;
+      pendingDimRef.current = null;
+      persistDimToBackend(nextDim);
+    }, 450);
+  };
 
   const loadSettings = useCallback(async () => {
     if (!isSuperAdmin) return;
@@ -81,6 +121,11 @@ export function SettingsV2Page() {
   }, [loadSettings]);
 
   const saveAppearance = async () => {
+    if (dimSaveTimerRef.current !== null) {
+      window.clearTimeout(dimSaveTimerRef.current);
+      dimSaveTimerRef.current = null;
+    }
+    pendingDimRef.current = null;
     setBranding({ companyName: nameDraft, accentColor: accentDraft, wallpaperDim });
     await api.put('/settings-v2/system', {
       category: 'appearance',
@@ -155,7 +200,7 @@ export function SettingsV2Page() {
                   min={0}
                   max={100}
                   value={wallpaperDim}
-                  onChange={(e) => setWallpaperDim(Number(e.target.value))}
+                  onChange={(e) => handleWallpaperDimChange(Number(e.target.value))}
                   className="w-full accent-[var(--cv-accent)] cursor-pointer"
                 />
                 <p className="text-xs text-cv-text-muted">
