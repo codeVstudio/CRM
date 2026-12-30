@@ -18,7 +18,6 @@ import { Avatar } from '@/components/ui/Avatar';
 
 interface NavSection {
   title: string;
-  badge?: string;
   items: Array<{ id: string; label: string; path: string; icon: LucideIcon }>;
 }
 
@@ -140,7 +139,6 @@ function getSuperAdminSections(): NavSection[] {
     },
     {
       title: 'PEOPLE & HR',
-      badge: 'Full access',
       items: [
         { id: 'hr-dashboard', label: 'HR Dashboard', path: '/hr', icon: byId('hr-dashboard').icon },
         { id: 'hr-people', label: 'People Management', path: '/hr/people', icon: byId('hr-people').icon },
@@ -440,15 +438,8 @@ export function Sidebar({
           {navSections.map((section) => (
             <div key={section.title} className="space-y-1">
               {!sidebarCollapsed && (
-                <div className="px-2.5 flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-cv-text-muted">
-                    {section.title}
-                  </span>
-                  {section.badge && (
-                    <span className="px-1.5 py-0.5 rounded-md text-[9px] font-semibold bg-sky-500/15 text-sky-400 border border-sky-400/25 whitespace-nowrap">
-                      {section.badge}
-                    </span>
-                  )}
+                <div className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-cv-text-muted">
+                  {section.title}
                 </div>
               )}
               {section.items.map((item) => {

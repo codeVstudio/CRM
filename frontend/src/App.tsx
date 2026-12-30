@@ -186,14 +186,14 @@ function App() {
           </Route>
 
           <Route element={<ProtectedRoute adminOnly />}>
-            <Route path="/users" element={<SuperAdminGuard><AdminSecurityPage initialTab="users" /></SuperAdminGuard>} />
+            <Route path="/users" element={<SuperAdminGuard><AdminSecurityPage mode="users" /></SuperAdminGuard>} />
             <Route path="/team" element={<ModuleGuard moduleId="team"><TeamCapacityPage /></ModuleGuard>} />
             <Route path="/capacity" element={<ModuleGuard moduleId="team"><TeamCapacityPage /></ModuleGuard>} />
-            <Route path="/audit-logs" element={<SuperAdminGuard><AdminSecurityPage initialTab="audit" /></SuperAdminGuard>} />
-            <Route path="/admin/users" element={<SuperAdminGuard><AdminSecurityPage initialTab="users" /></SuperAdminGuard>} />
-            <Route path="/admin/security" element={<SuperAdminGuard><AdminSecurityPage initialTab="keys" /></SuperAdminGuard>} />
-            <Route path="/admin/rbac" element={<SuperAdminGuard><AdminSecurityPage initialTab="users" /></SuperAdminGuard>} />
-            <Route path="/admin/audit-logs" element={<SuperAdminGuard><AdminSecurityPage initialTab="audit" /></SuperAdminGuard>} />
+            <Route path="/audit-logs" element={<SuperAdminGuard><AdminSecurityPage mode="audit" /></SuperAdminGuard>} />
+            <Route path="/admin/users" element={<SuperAdminGuard><AdminSecurityPage mode="users" /></SuperAdminGuard>} />
+            <Route path="/admin/security" element={<SuperAdminGuard><AdminSecurityPage mode="security" /></SuperAdminGuard>} />
+            <Route path="/admin/rbac" element={<SuperAdminGuard><AdminSecurityPage mode="rbac" /></SuperAdminGuard>} />
+            <Route path="/admin/audit-logs" element={<SuperAdminGuard><AdminSecurityPage mode="audit" /></SuperAdminGuard>} />
             <Route path="/admin/integrations" element={<SuperAdminGuard><AdminIntegrationsPage /></SuperAdminGuard>} />
             <Route path="/admin/settings" element={<SuperAdminGuard><SettingsV2Page /></SuperAdminGuard>} />
           </Route>
