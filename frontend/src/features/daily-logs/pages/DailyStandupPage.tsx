@@ -252,26 +252,49 @@ export function DailyStandupPage() {
     }
   };
 
+  const isFormComplete = Boolean(
+    selectedTaskId &&
+      durationHours > 0 &&
+      summaryToday.trim().length > 0 &&
+      blockers.trim().length > 0 &&
+      planTomorrow.trim().length > 0
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isVerified) {
       pushToast({ title: 'Verify your GitHub commits first to unlock submission.', variant: 'error' });
       return;
     }
-    if (durationHours <= 0) {
-      pushToast({ title: 'End time must be later than start time.', variant: 'error' });
+    if (!selectedTaskId) {
+      pushToast({ title: 'Please select the task you worked on.', variant: 'error' });
       return;
     }
-    if (!summaryToday.trim()) return;
+    if (durationHours <= 0) {
+      pushToast({ title: 'End time must be strictly after start time.', variant: 'error' });
+      return;
+    }
+    if (!summaryToday.trim()) {
+      pushToast({ title: 'Please fill in what you completed today.', variant: 'error' });
+      return;
+    }
+    if (!blockers.trim()) {
+      pushToast({ title: "Blockers is required (enter 'None' if there are no blockers).", variant: 'error' });
+      return;
+    }
+    if (!planTomorrow.trim()) {
+      pushToast({ title: 'Please fill in your plan for tomorrow.', variant: 'error' });
+      return;
+    }
 
     setSubmitting(true);
     try {
       await api.post<DailyWorkLogRow>('/daily-logs', {
         summary_today: summaryToday.trim(),
-        blockers: blockers.trim() || null,
-        plan_tomorrow: planTomorrow.trim() || null,
+        blockers: blockers.trim(),
+        plan_tomorrow: planTomorrow.trim(),
         github_commits: githubResult?.commits || [],
-        task_id: selectedTaskId ? Number(selectedTaskId) : null,
+        task_id: Number(selectedTaskId),
         start_time: startTime,
         end_time: endTime,
         duration_hours: durationHours,
@@ -297,7 +320,7 @@ export function DailyStandupPage() {
 
   const taskOptions = useMemo(
     () => [
-      { value: '', label: 'Select a task (optional)...' },
+      { value: '', label: 'Select a task...' },
       ...(context?.tasks || []).map((t) => ({
         value: String(t.id),
         label: t.project_name ? `${t.title} — ${t.project_name}` : t.title,
@@ -529,19 +552,22 @@ export function DailyStandupPage() {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-end">
                 <Select
-                  label="Task Worked On"
+                  label="Task Worked On *"
+                  required
                   value={selectedTaskId}
                   onChange={(e) => setSelectedTaskId(e.target.value)}
                   options={taskOptions}
                 />
                 <Select
-                  label="Start Time (IST)"
+                  label="Start Time (IST) *"
+                  required
                   value={startTime}
                   onChange={(e) => setStartTime(e.target.value)}
                   options={TIME_SLOTS.map((s) => ({ value: s.value, label: s.value }))}
                 />
                 <Select
-                  label="End Time (IST)"
+                  label="End Time (IST) *"
+                  required
                   value={endTime}
                   onChange={(e) => setEndTime(e.target.value)}
                   options={TIME_SLOTS.map((s) => ({ value: s.value, label: s.value }))}
@@ -559,7 +585,7 @@ export function DailyStandupPage() {
               </div>
 
               <Textarea
-                label="What did you complete today?"
+                label="What did you complete today? *"
                 required
                 rows={3}
                 value={summaryToday}
@@ -568,15 +594,22 @@ export function DailyStandupPage() {
               />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <Textarea
+                    label="Blockers *"
+                    required
+                    rows={2}
+                    value={blockers}
+                    onChange={(e) => setBlockers(e.target.value)}
+                    placeholder="Any issues, questions, or dependencies blocking progress?"
+                  />
+                  <p className="text-[11px] text-cv-text-muted mt-1">
+                    Enter &apos;None&apos; if there are no blockers
+                  </p>
+                </div>
                 <Textarea
-                  label="Blockers (optional)"
-                  rows={2}
-                  value={blockers}
-                  onChange={(e) => setBlockers(e.target.value)}
-                  placeholder="Any issues, questions, or dependencies blocking progress?"
-                />
-                <Textarea
-                  label="Plan for Tomorrow (optional)"
+                  label="Plan for Tomorrow *"
+                  required
                   rows={2}
                   value={planTomorrow}
                   onChange={(e) => setPlanTomorrow(e.target.value)}
@@ -588,7 +621,7 @@ export function DailyStandupPage() {
                 <Button
                   type="submit"
                   loading={submitting}
-                  disabled={durationHours <= 0}
+                  disabled={!isFormComplete}
                   icon={<Send size={14} />}
                 >
                   Submit &amp; Sync to Activity Log

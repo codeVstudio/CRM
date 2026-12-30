@@ -3,7 +3,7 @@ import re
 from typing import Optional
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.db.database import get_db
@@ -25,15 +25,23 @@ class GitHubHandlePayload(BaseModel):
 class DailyWorkLogCreate(BaseModel):
     log_date: Optional[str] = None
     summary_today: str
-    blockers: Optional[str] = None
-    plan_tomorrow: Optional[str] = None
+    blockers: str
+    plan_tomorrow: str
     github_repo: Optional[str] = None
     github_commits: Optional[list[dict]] = None
     github_username: Optional[str] = None
-    task_id: Optional[int] = None
+    task_id: int = Field(..., gt=0, description="Task worked on is required")
     start_time: Optional[str] = None
     end_time: Optional[str] = None
-    duration_hours: Optional[float] = None
+    duration_hours: float = Field(..., gt=0, description="Work duration must be greater than 0")
+
+    @field_validator("summary_today", "blockers", "plan_tomorrow")
+    @classmethod
+    def validate_non_empty_text(cls, v: str, info) -> str:
+        cleaned = (v or "").strip()
+        if not cleaned:
+            raise ValueError(f"{info.field_name} cannot be blank.")
+        return cleaned
 
 
 def _github_headers() -> dict[str, str]:
@@ -319,8 +327,14 @@ def create_daily_log(
     today_ist = datetime.now(_IST).strftime("%Y-%m-%d")
     log_date = today_ist if role == "user" else (payload.log_date or today_ist).strip()
     summary = payload.summary_today.strip()
+    blockers_val = payload.blockers.strip()
+    plan_val = payload.plan_tomorrow.strip()
     if not summary:
         raise HTTPException(status_code=400, detail="Daily summary is required.")
+    if not blockers_val:
+        raise HTTPException(status_code=400, detail="Blockers field is required (enter 'None' if there are no blockers).")
+    if not plan_val:
+        raise HTTPException(status_code=400, detail="Plan for tomorrow is required.")
 
     # Only HR / Co-Founders may update github_username via this payload; user accounts are strictly locked to DB value
     if role != "user" and payload.github_username and payload.github_username.strip():
@@ -337,30 +351,32 @@ def create_daily_log(
         else ((payload.github_repo or assigned_repo or "").strip() or None)
     )
 
-    task_obj: Optional[Task] = None
-    if payload.task_id:
-        task_obj = db.query(Task).filter(Task.id == payload.task_id).first()
-        if task_obj and role == "user":
-            if task_obj.assigned_user_id != current_user.id and task_obj.creator_id != current_user.id:
-                raise HTTPException(status_code=403, detail="You can only log work against your own tasks.")
+    task_obj = db.query(Task).filter(Task.id == payload.task_id).first()
+    if not task_obj:
+        raise HTTPException(status_code=400, detail="Selected task was not found.")
+    if role == "user":
+        if task_obj.assigned_user_id != current_user.id and task_obj.creator_id != current_user.id:
+            raise HTTPException(status_code=403, detail="You can only log work against your own tasks.")
 
     commits = payload.github_commits if isinstance(payload.github_commits, list) else []
     count = len(commits)
     start_time = (payload.start_time or "").strip() or None
     end_time = (payload.end_time or "").strip() or None
-    duration = float(payload.duration_hours) if payload.duration_hours is not None else None
+    duration = float(payload.duration_hours)
+    if duration <= 0:
+        raise HTTPException(status_code=400, detail="End time must be strictly after start time (duration_hours > 0).")
 
     entry = DailyWorkLog(
         user_id=current_user.id,
         log_date=log_date,
         summary_today=summary,
-        blockers=(payload.blockers or "").strip() or None,
-        plan_tomorrow=(payload.plan_tomorrow or "").strip() or None,
+        blockers=blockers_val,
+        plan_tomorrow=plan_val,
         github_repo=repo_val,
         github_commits_count=count,
         github_commits_json=commits,
         is_commit_verified=count > 0,
-        task_id=task_obj.id if task_obj else None,
+        task_id=task_obj.id,
         start_time=start_time,
         end_time=end_time,
         duration_hours=duration,
