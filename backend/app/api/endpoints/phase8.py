@@ -10,6 +10,7 @@ from app.schemas.phase8 import (
     DeliverableCreate, DeliverableUpdate, DeliverableReview, DeliverableResponse
 )
 from app.api import deps
+from app.modules.projects_v2.router import _user_can_access_project
 
 router = APIRouter()
 
@@ -17,13 +18,13 @@ def get_project_and_verify_access(db: Session, project_id: int, current_user: Us
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
-    if not current_user.is_admin and project.company_id != current_user.company_id:
+    if not _user_can_access_project(db, current_user, project):
         raise HTTPException(status_code=403, detail="Not authorized")
     return project
 
 # --- TASKS ---
 @router.get("/tasks", response_model=List[TaskResponse])
-def get_tasks(project_id: int, db: Session = Depends(get_db), current_user: User = Depends(deps.get_active_client_with_projects)):
+def get_tasks(project_id: int, db: Session = Depends(get_db), current_user: User = Depends(deps.get_current_active_user)):
     get_project_and_verify_access(db, project_id, current_user)
     return db.query(Task).filter(Task.project_id == project_id).all()
 
@@ -68,7 +69,7 @@ def update_task(task_id: int, task_in: TaskUpdate, db: Session = Depends(get_db)
 
 # --- MILESTONES ---
 @router.get("/milestones", response_model=List[MilestoneResponse])
-def get_milestones(project_id: int, db: Session = Depends(get_db), current_user: User = Depends(deps.get_active_client_with_projects)):
+def get_milestones(project_id: int, db: Session = Depends(get_db), current_user: User = Depends(deps.get_current_active_user)):
     get_project_and_verify_access(db, project_id, current_user)
     return db.query(Milestone).filter(Milestone.project_id == project_id).order_by(Milestone.display_order).all()
 
@@ -95,7 +96,7 @@ def update_milestone(milestone_id: int, milestone_in: MilestoneUpdate, db: Sessi
 
 # --- DELIVERABLES ---
 @router.get("/deliverables", response_model=List[DeliverableResponse])
-def get_deliverables(project_id: int, db: Session = Depends(get_db), current_user: User = Depends(deps.get_active_client_with_projects)):
+def get_deliverables(project_id: int, db: Session = Depends(get_db), current_user: User = Depends(deps.get_current_active_user)):
     get_project_and_verify_access(db, project_id, current_user)
     return db.query(Deliverable).filter(Deliverable.project_id == project_id).all()
 

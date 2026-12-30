@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 from app.db.database import get_db
-from app.db.models import Project, Milestone, TimeEntry, Company, User, Task, HrProfile
+from app.db.models import Project, Milestone, Deliverable, TimeEntry, Company, User, Task, HrProfile
 from app.api import deps
 from app.shared.audit import record_audit_log
 from app.shared.rbac import require_permission, resolve_user_role
@@ -74,6 +74,129 @@ def list_projects_v2(db: Session = Depends(get_db), current_user: User = Depends
     return out
 
 
+def user_can_access_project(db: Session, user: User, project: Project) -> bool:
+    role = resolve_user_role(user)
+    if role in ("super_admin", "admin", "hr"):
+        return True
+    if project.user_id == user.id:
+        return True
+    if user.company_id and project.company_id == user.company_id:
+        return True
+    has_task = (
+        db.query(Task.id)
+        .filter(Task.project_id == project.id, Task.assigned_user_id == user.id)
+        .first()
+    )
+    if has_task:
+        return True
+    hr_prof = db.query(HrProfile).filter(HrProfile.user_id == user.id).first()
+    if hr_prof and hr_prof.assigned_project and hr_prof.assigned_project.strip():
+        if hr_prof.assigned_project.strip().lower() == (project.name or "").strip().lower():
+            return True
+    return False
+
+
+_user_can_access_project = user_can_access_project
+
+
+@router.get("/{project_id}")
+def get_project_detail_v2(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    proj = db.query(Project).filter(Project.id == project_id).first()
+    if not proj:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if not _user_can_access_project(db, current_user, proj):
+        raise HTTPException(status_code=403, detail="Not authorized to view this project")
+
+    role = resolve_user_role(current_user)
+    is_user = role == "user"
+    comp = db.query(Company).filter(Company.id == proj.company_id).first()
+    hours = sum(te.hours for te in db.query(TimeEntry).filter(TimeEntry.project_id == proj.id).all())
+    tasks = db.query(Task).filter(Task.project_id == proj.id).order_by(Task.created_at.desc()).all()
+    milestones = (
+        db.query(Milestone)
+        .filter(Milestone.project_id == proj.id)
+        .order_by(Milestone.display_order.asc(), Milestone.id.asc())
+        .all()
+    )
+    deliverables = (
+        db.query(Deliverable)
+        .filter(Deliverable.project_id == proj.id)
+        .order_by(Deliverable.id.desc())
+        .all()
+    )
+
+    assignee_ids = {t.assigned_user_id for t in tasks if t.assigned_user_id}
+    assignees = (
+        {u.id: u.name for u in db.query(User.id, User.name).filter(User.id.in_(assignee_ids)).all()}
+        if assignee_ids
+        else {}
+    )
+
+    budget_val = None if is_user else (proj.budget or 0)
+    actual_val = None if is_user else (proj.actual_cost or 0)
+    profit_val = None if is_user else ((proj.budget or 0) - (proj.actual_cost or 0))
+
+    return {
+        "id": proj.id,
+        "company_id": proj.company_id,
+        "company_name": comp.name if comp else None,
+        "name": proj.name,
+        "title": proj.name,
+        "description": proj.description,
+        "status": proj.status,
+        "priority": proj.priority,
+        "health": proj.health or "on_track",
+        "budget": budget_val,
+        "actual_cost": actual_val,
+        "hourly_rate": None,
+        "billed_amount": actual_val,
+        "profit": profit_val,
+        "logged_hours": round(hours, 1),
+        "currency": proj.currency or "INR",
+        "github_repo": proj.github_repo,
+        "start_date": proj.start_date,
+        "due_date": proj.deadline,
+        "created_at": proj.created_at,
+        "tasks": [
+            {
+                "id": t.id,
+                "title": t.title,
+                "description": t.description,
+                "status": t.status,
+                "priority": t.priority,
+                "due_date": t.due_date,
+                "assigned_user_id": t.assigned_user_id,
+                "assignee_name": assignees.get(t.assigned_user_id) if t.assigned_user_id else None,
+            }
+            for t in tasks
+        ],
+        "milestones": [
+            {
+                "id": m.id,
+                "name": m.name,
+                "status": m.status,
+                "display_order": m.display_order,
+                "due_date": m.due_date,
+                "approved_by_client": bool(m.approved_by_client),
+            }
+            for m in milestones
+        ],
+        "deliverables": [
+            {
+                "id": d.id,
+                "title": d.title,
+                "status": d.status,
+                "submitted_at": d.submitted_at,
+            }
+            for d in deliverables
+        ],
+    }
+
+
 @router.patch("/{project_id}")
 def update_project_v2(
     project_id: int,
@@ -111,7 +234,12 @@ def update_project_v2(
 
 
 @router.get("/{project_id}/time")
-def list_project_time(project_id: int, db: Session = Depends(get_db), _: User = Depends(require_permission("projects.view"))):
+def list_project_time(project_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_permission("projects.view"))):
+    proj = db.query(Project).filter(Project.id == project_id).first()
+    if not proj:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if not _user_can_access_project(db, current_user, proj):
+        raise HTTPException(status_code=403, detail="Not authorized to view this project")
     entries = db.query(TimeEntry).filter(TimeEntry.project_id == project_id).order_by(TimeEntry.logged_date.desc()).all()
     out = []
     for e in entries:

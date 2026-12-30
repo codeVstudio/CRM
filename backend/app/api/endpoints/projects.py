@@ -5,6 +5,7 @@ from app.db.database import get_db
 from app.db.models import Project, User
 from app.schemas.project import ProjectCreate, ProjectUpdate, ProjectResponse
 from app.api import deps
+from app.modules.projects_v2.router import _user_can_access_project
 
 router = APIRouter()
 
@@ -39,13 +40,13 @@ def create_project(
 def get_project(
     project_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(deps.get_active_client_with_projects),
+    current_user: User = Depends(deps.get_current_active_user),
 ):
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found.")
         
-    if not current_user.is_admin and project.company_id != current_user.company_id:
+    if not _user_can_access_project(db, current_user, project):
         raise HTTPException(status_code=403, detail="Not authorized to view this project.")
         
     return project
