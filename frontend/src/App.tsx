@@ -34,6 +34,13 @@ const MyProfilePage = lazy(() => import('@/features/profile').then((m) => ({ def
 const HrDashboardPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrDashboardPage })));
 const HrSectionPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrSectionPage })));
 const HrUsersPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrUsersPage })));
+const HrPeoplePage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrPeoplePage })));
+const HrRecruitmentPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrRecruitmentPage })));
+const HrLeaveHolidaysPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrLeaveHolidaysPage })));
+const HrLearningPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrLearningPage })));
+const HrDocumentsPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrDocumentsPage })));
+const HrOffboardingPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrOffboardingPage })));
+const HrReportsPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.HrReportsPage })));
 const MyAttendancePage = lazy(() => import('@/features/hr').then((m) => ({ default: m.MyAttendancePage })));
 const MyLeavePage = lazy(() => import('@/features/hr').then((m) => ({ default: m.MyLeavePage })));
 const MyInternshipProgressPage = lazy(() => import('@/features/hr').then((m) => ({ default: m.MyInternshipProgressPage })));
@@ -140,16 +147,21 @@ function App() {
 
           <Route element={<ProtectedRoute hrAllowed />}>
             <Route path="/hr" element={<ModuleGuard moduleId="hr-dashboard"><HrDashboardPage /></ModuleGuard>} />
-            <Route path="/hr/users" element={<ModuleGuard moduleId="hr-recruitment"><HrUsersPage /></ModuleGuard>} />
-            <Route path="/hr/recruitment" element={<ModuleGuard moduleId="hr-recruitment"><HrSectionPage section="recruitment" /></ModuleGuard>} />
+            <Route path="/hr/people" element={<ModuleGuard moduleId="hr-people"><HrPeoplePage /></ModuleGuard>} />
+            <Route path="/hr/users" element={<ModuleGuard moduleId="hr-people"><HrUsersPage /></ModuleGuard>} />
+            <Route path="/hr/recruitment" element={<ModuleGuard moduleId="hr-recruitment"><HrRecruitmentPage /></ModuleGuard>} />
             <Route path="/hr/employees" element={<ModuleGuard moduleId="hr-employees"><HrSectionPage section="employees" /></ModuleGuard>} />
             <Route path="/hr/interns" element={<ModuleGuard moduleId="hr-interns"><HrSectionPage section="interns" /></ModuleGuard>} />
+            <Route path="/hr/internships" element={<ModuleGuard moduleId="hr-internships"><HrSectionPage section="interns" /></ModuleGuard>} />
             <Route path="/hr/onboarding" element={<ModuleGuard moduleId="hr-onboarding"><HrSectionPage section="onboarding" /></ModuleGuard>} />
             <Route path="/hr/attendance" element={<ModuleGuard moduleId="hr-attendance"><HrSectionPage section="attendance" /></ModuleGuard>} />
-            <Route path="/hr/leave" element={<ModuleGuard moduleId="hr-leave"><HrSectionPage section="leave" /></ModuleGuard>} />
+            <Route path="/hr/leave" element={<ModuleGuard moduleId="hr-leave"><HrLeaveHolidaysPage /></ModuleGuard>} />
             <Route path="/hr/performance" element={<ModuleGuard moduleId="hr-performance"><HrSectionPage section="performance" /></ModuleGuard>} />
             <Route path="/hr/internship-progress" element={<ModuleGuard moduleId="hr-progress"><HrSectionPage section="progress" /></ModuleGuard>} />
-            <Route path="/hr/reports" element={<ModuleGuard moduleId="hr-reports"><HrSectionPage section="reports" /></ModuleGuard>} />
+            <Route path="/hr/learning" element={<ModuleGuard moduleId="hr-learning"><HrLearningPage /></ModuleGuard>} />
+            <Route path="/hr/documents" element={<ModuleGuard moduleId="hr-documents"><HrDocumentsPage /></ModuleGuard>} />
+            <Route path="/hr/offboarding" element={<ModuleGuard moduleId="hr-offboarding"><HrOffboardingPage /></ModuleGuard>} />
+            <Route path="/hr/reports" element={<ModuleGuard moduleId="hr-reports"><HrReportsPage /></ModuleGuard>} />
           </Route>
 
           <Route element={<ProtectedRoute adminOnly />}>

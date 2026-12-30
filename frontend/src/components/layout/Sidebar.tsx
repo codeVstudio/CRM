@@ -75,6 +75,56 @@ function getUserSections(isIntern: boolean): NavSection[] {
   ];
 }
 
+function getHrSections(): NavSection[] {
+  const byId = (id: string) => MODULE_REGISTRY.find((m) => m.id === id)!;
+  return [
+    {
+      title: 'WORKSPACE',
+      items: [
+        { id: 'home', label: 'Pulse', path: '/', icon: byId('home').icon },
+        { id: 'my-team', label: 'My Team', path: '/my-team', icon: byId('my-team').icon },
+        { id: 'daily-logs', label: 'Daily Standup', path: '/daily-standup', icon: byId('daily-logs').icon },
+        { id: 'calendar', label: 'Calendar', path: '/calendar', icon: byId('calendar').icon },
+        { id: 'notifications', label: 'Notifications', path: '/notifications', icon: byId('notifications').icon },
+      ],
+    },
+    {
+      title: 'HR WORKSPACE',
+      items: [
+        { id: 'hr-dashboard', label: 'HR Dashboard', path: '/hr', icon: byId('hr-dashboard').icon },
+        { id: 'hr-people', label: 'People Management', path: '/hr/people', icon: byId('hr-people').icon },
+        { id: 'hr-recruitment', label: 'Recruitment & Hiring', path: '/hr/recruitment', icon: byId('hr-recruitment').icon },
+        { id: 'hr-onboarding', label: 'Onboarding', path: '/hr/onboarding', icon: byId('hr-onboarding').icon },
+        { id: 'hr-attendance', label: 'Attendance & Time', path: '/hr/attendance', icon: byId('hr-attendance').icon },
+        { id: 'hr-leave', label: 'Leave & Holidays', path: '/hr/leave', icon: byId('hr-leave').icon },
+        { id: 'hr-performance', label: 'Performance & Feedback', path: '/hr/performance', icon: byId('hr-performance').icon },
+        { id: 'hr-internships', label: 'Internship Management', path: '/hr/internships', icon: byId('hr-internships').icon },
+        { id: 'hr-learning', label: 'Learning & Development', path: '/hr/learning', icon: byId('hr-learning').icon },
+        { id: 'hr-documents', label: 'Employee Documents', path: '/hr/documents', icon: byId('hr-documents').icon },
+        { id: 'hr-offboarding', label: 'Exit & Offboarding', path: '/hr/offboarding', icon: byId('hr-offboarding').icon },
+        { id: 'hr-reports', label: 'HR Reports & Analytics', path: '/hr/reports', icon: byId('hr-reports').icon },
+      ],
+    },
+    {
+      title: 'OPERATIONS',
+      items: [
+        { id: 'activities', label: 'Activity Log', path: '/activities', icon: byId('activities').icon },
+        { id: 'projects', label: 'Projects', path: '/projects', icon: byId('projects').icon },
+        { id: 'tasks', label: 'Tasks', path: '/tasks', icon: byId('tasks').icon },
+        { id: 'messages', label: 'Messages', path: '/messages', icon: byId('messages').icon },
+        { id: 'files', label: 'Files & Documents', path: '/files', icon: byId('files').icon },
+      ],
+    },
+    {
+      title: 'ACCOUNT',
+      items: [
+        { id: 'profile', label: 'My Profile', path: '/profile', icon: byId('profile').icon },
+        { id: 'settings', label: 'Settings', path: '/settings', icon: byId('settings').icon },
+      ],
+    },
+  ];
+}
+
 export function Sidebar({
   mobileOpen,
   setMobileOpen,
@@ -132,13 +182,16 @@ export function Sidebar({
   if (!user) return null;
   const role = resolveRole(user);
   const isStandardUser = role === 'user';
+  const isHrRole = role === 'hr';
   const isIntern = isInternUser(user);
   const roleLabel = getRoleDisplayLabel(user);
-  const canOpenSettings = isStandardUser || isAdminOrSuperAdmin(user) || hasPermission(user, 'settings.view');
+  const canOpenSettings = isStandardUser || isHrRole || isAdminOrSuperAdmin(user) || hasPermission(user, 'settings.view');
 
   const navSections: NavSection[] = isStandardUser
     ? getUserSections(isIntern)
-    : GROUP_ORDER.map((group) => ({
+    : isHrRole
+      ? getHrSections()
+      : GROUP_ORDER.map((group) => ({
         title: group,
         items: MODULE_REGISTRY.filter(
           (m) => m.showInNav && m.group === group && canAccessModule(user, m.id)

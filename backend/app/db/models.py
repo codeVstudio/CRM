@@ -878,6 +878,52 @@ class HrInternshipProgress(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
 
+class HrHoliday(Base):
+    __tablename__ = "hr_holidays"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    holiday_date = Column(String, nullable=False, index=True)  # YYYY-MM-DD
+    holiday_type = Column(String, default="company", nullable=False)  # national, company, optional
+    description = Column(String, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class HrLearningResource(Base):
+    __tablename__ = "hr_learning_resources"
+
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String, nullable=False)
+    category = Column(String, default="onboarding", nullable=False)  # onboarding, coding, git, policy, tool
+    url = Column(String, nullable=True)
+    description = Column(String, nullable=True)
+    audience = Column(String, default="all", nullable=False)  # all, intern, employee
+    is_published = Column(Boolean, default=True, nullable=False)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class HrOffboardingRecord(Base):
+    __tablename__ = "hr_offboarding_records"
+
+    id = Column(Integer, primary_key=True, index=True)
+    profile_id = Column(Integer, ForeignKey("hr_profiles.id"), nullable=False, index=True)
+    exit_date = Column(String, nullable=True)  # YYYY-MM-DD
+    reason = Column(String, nullable=True)
+    checklist_json = Column(JSON, default=list, nullable=False)
+    access_revoked = Column(Boolean, default=False, nullable=False)
+    final_evaluation_signed = Column(Boolean, default=False, nullable=False)
+    certificate_issued = Column(Boolean, default=False, nullable=False)
+    certificate_issued_at = Column(DateTime(timezone=True), nullable=True)
+    status = Column(String, default="initiated", nullable=False)  # initiated, in_progress, completed
+    notes = Column(String, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
 class Role(Base):
     __tablename__ = "roles"
 

@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -14,10 +14,15 @@ from app.db.models import (
     HrLeaveRequest,
     HrEvaluation,
     HrInternshipProgress,
+    HrHoliday,
+    HrLearningResource,
+    HrOffboardingRecord,
+    DailyWorkLog,
 )
 from app.api import deps
 from app.common.notifications import notify_roles, send_notification
 from app.core import security
+from app.shared.csv_utils import build_csv_string
 from app.shared.rbac import require_hr_or_super_admin, resolve_user_role
 from app.shared.audit import record_audit_log
 
@@ -1236,4 +1241,588 @@ def get_my_team(
         "my_mentor_name": my_prof.mentor_name if my_prof else None,
         "my_assigned_project": my_prof.assigned_project if my_prof else None,
         "members": members,
+    }
+
+
+# --- Convert Candidate to Intern / Employee ---
+
+class ConvertCandidatePayload(BaseModel):
+    person_type: str = "intern"  # intern | employee
+    department: Optional[str] = None
+    designation: Optional[str] = None
+    mentor_name: Optional[str] = None
+    assigned_project: Optional[str] = None
+    github_username: Optional[str] = None
+    github_repo: Optional[str] = None
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    create_user_account: bool = True
+    password: Optional[str] = None
+
+
+@router.post("/candidates/{candidate_id}/convert", status_code=status.HTTP_201_CREATED)
+def convert_candidate_to_profile(
+    candidate_id: int,
+    payload: ConvertCandidatePayload,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    cand = db.query(HrCandidate).filter(HrCandidate.id == candidate_id).first()
+    if not cand:
+        raise HTTPException(status_code=404, detail="Candidate not found.")
+    if payload.person_type not in ("intern", "employee"):
+        raise HTTPException(status_code=400, detail="person_type must be 'intern' or 'employee'.")
+    email = cand.email.lower().strip()
+    if db.query(HrProfile).filter(func.lower(HrProfile.email) == email).first():
+        raise HTTPException(status_code=409, detail="An HR profile with this candidate's email already exists.")
+
+    try:
+        existing_user = db.query(User).filter(func.lower(User.email) == email).first()
+        linked_user_id: Optional[int] = existing_user.id if existing_user else None
+
+        if payload.create_user_account and not existing_user:
+            if not payload.password or len(payload.password.strip()) < 8:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Password (at least 8 characters) is required to create a login account.",
+                )
+            new_user = User(
+                email=email,
+                name=cand.name,
+                hashed_password=security.get_password_hash(payload.password.strip()),
+                role="user",
+                is_admin=False,
+                status="active",
+                phone=cand.phone,
+                github_username=(payload.github_username or "").strip().lstrip("@") or None,
+                modules=[],
+            )
+            db.add(new_user)
+            db.flush()
+            linked_user_id = new_user.id
+
+        prof = HrProfile(
+            user_id=linked_user_id,
+            person_type=payload.person_type,
+            full_name=cand.name,
+            email=email,
+            phone=cand.phone,
+            department=payload.department,
+            designation=payload.designation or cand.position,
+            status="active",
+            mentor_name=payload.mentor_name,
+            assigned_project=payload.assigned_project,
+            github_username=(payload.github_username or "").strip().lstrip("@") or None,
+            github_repo=(payload.github_repo or "").strip() or None,
+            start_date=payload.start_date,
+            end_date=payload.end_date,
+            notes=f"Converted from candidate #{cand.id}",
+            history=[
+                {
+                    "event": "converted_from_candidate",
+                    "candidate_id": cand.id,
+                    "at": datetime.now(timezone.utc).isoformat(),
+                    "by": actor.name,
+                }
+            ],
+            created_by=actor.id,
+        )
+        db.add(prof)
+        cand.stage = "hired"
+        db.flush()
+
+        # Seed default onboarding checklist items for smooth Day-1 ramp-up
+        default_items = [
+            ("Account setup & 2FA enabled", "task"),
+            ("GitHub repository access granted", "task"),
+            ("Nextcloud CRM_Files folder access", "document"),
+            ("Mentor assignment & kickoff sync", "task"),
+        ]
+        for title, ttype in default_items:
+            db.add(
+                HrOnboardingItem(
+                    profile_id=prof.id,
+                    title=title,
+                    task_type=ttype,
+                    status="pending",
+                    document_submitted=False,
+                )
+            )
+
+        record_audit_log(
+            db,
+            actor_id=actor.id,
+            action="hr_convert_candidate",
+            entity_type="hr_profile",
+            entity_id=prof.id,
+            details={"candidate_id": cand.id, "person_type": payload.person_type},
+        )
+        if linked_user_id and linked_user_id != actor.id and payload.assigned_project:
+            send_notification(
+                db,
+                user_id=linked_user_id,
+                title="Assigned to project",
+                body=f"You were added to project: {payload.assigned_project.strip()}",
+                category="project",
+                link="/projects",
+                commit=False,
+            )
+        db.commit()
+        db.refresh(prof)
+        return prof
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+
+# --- Attendance CSV Export ---
+
+@router.get("/attendance/export-csv")
+def export_attendance_csv(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_hr_or_super_admin),
+):
+    names = _profile_map(db)
+    records = db.query(HrAttendanceRecord).order_by(HrAttendanceRecord.attendance_date.desc()).all()
+    csv_text = build_csv_string(
+        ["id", "profile_name", "attendance_date", "status", "check_in", "check_out", "notes"],
+        [
+            {
+                "id": r.id,
+                "profile_name": names.get(r.profile_id, f"#{r.profile_id}"),
+                "attendance_date": r.attendance_date,
+                "status": r.status,
+                "check_in": r.check_in or "",
+                "check_out": r.check_out or "",
+                "notes": r.notes or "",
+            }
+            for r in records
+        ],
+    )
+    return Response(
+        content=csv_text,
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=codevstudio-attendance.csv"},
+    )
+
+
+# --- Company Holiday Calendar ---
+
+class HolidayCreate(BaseModel):
+    name: str
+    holiday_date: str
+    holiday_type: str = "company"
+    description: Optional[str] = None
+
+
+@router.get("/holidays")
+def list_holidays(
+    db: Session = Depends(get_db),
+    _: User = Depends(deps.get_current_active_user),
+):
+    return db.query(HrHoliday).order_by(HrHoliday.holiday_date.asc(), HrHoliday.id.asc()).all()
+
+
+@router.post("/holidays", status_code=status.HTTP_201_CREATED)
+def create_holiday(
+    payload: HolidayCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Holiday name is required.")
+    try:
+        datetime.strptime(payload.holiday_date.strip(), "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="holiday_date must be YYYY-MM-DD.")
+    htype = payload.holiday_type.strip().lower()
+    if htype not in ("national", "company", "optional"):
+        htype = "company"
+    rec = HrHoliday(
+        name=name,
+        holiday_date=payload.holiday_date.strip(),
+        holiday_type=htype,
+        description=(payload.description or "").strip() or None,
+        created_by=actor.id,
+    )
+    db.add(rec)
+    db.flush()
+    record_audit_log(db, actor_id=actor.id, action="hr_create_holiday", entity_type="hr_holiday", entity_id=rec.id)
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+@router.delete("/holidays/{holiday_id}")
+def delete_holiday(
+    holiday_id: int,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    rec = db.query(HrHoliday).filter(HrHoliday.id == holiday_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Holiday not found.")
+    record_audit_log(db, actor_id=actor.id, action="hr_delete_holiday", entity_type="hr_holiday", entity_id=rec.id)
+    db.delete(rec)
+    db.commit()
+    return {"deleted": True, "id": holiday_id}
+
+
+# --- Learning & Development Resources ---
+
+class LearningResourceCreate(BaseModel):
+    title: str
+    category: str = "onboarding"
+    url: Optional[str] = None
+    description: Optional[str] = None
+    audience: str = "all"
+    is_published: bool = True
+
+
+class LearningResourceUpdate(BaseModel):
+    title: Optional[str] = None
+    category: Optional[str] = None
+    url: Optional[str] = None
+    description: Optional[str] = None
+    audience: Optional[str] = None
+    is_published: Optional[bool] = None
+
+
+@router.get("/learning-resources")
+def list_learning_resources(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    q = db.query(HrLearningResource)
+    if resolve_user_role(current_user) == "user":
+        q = q.filter(HrLearningResource.is_published.is_(True))
+        prof = _get_own_hr_profile(db, current_user)
+        if prof and prof.person_type == "intern":
+            q = q.filter(HrLearningResource.audience.in_(["all", "intern"]))
+        elif prof and prof.person_type == "employee":
+            q = q.filter(HrLearningResource.audience.in_(["all", "employee"]))
+    return q.order_by(HrLearningResource.created_at.desc(), HrLearningResource.id.desc()).all()
+
+
+@router.post("/learning-resources", status_code=status.HTTP_201_CREATED)
+def create_learning_resource(
+    payload: LearningResourceCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    title = payload.title.strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="Resource title is required.")
+    url_clean = (payload.url or "").strip() or None
+    if url_clean and not url_clean.startswith(("https://", "http://")):
+        raise HTTPException(status_code=400, detail="Resource URL must start with http:// or https://.")
+    rec = HrLearningResource(
+        title=title,
+        category=(payload.category or "onboarding").strip().lower(),
+        url=url_clean,
+        description=(payload.description or "").strip() or None,
+        audience=(payload.audience or "all").strip().lower(),
+        is_published=bool(payload.is_published),
+        created_by=actor.id,
+    )
+    db.add(rec)
+    db.flush()
+    record_audit_log(
+        db,
+        actor_id=actor.id,
+        action="hr_create_learning_resource",
+        entity_type="hr_learning_resource",
+        entity_id=rec.id,
+    )
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+@router.patch("/learning-resources/{resource_id}")
+def update_learning_resource(
+    resource_id: int,
+    payload: LearningResourceUpdate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    rec = db.query(HrLearningResource).filter(HrLearningResource.id == resource_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Learning resource not found.")
+    data = payload.model_dump(exclude_unset=True)
+    if "url" in data and data["url"]:
+        u = data["url"].strip()
+        if not u.startswith(("https://", "http://")):
+            raise HTTPException(status_code=400, detail="Resource URL must start with http:// or https://.")
+        data["url"] = u
+    for k, v in data.items():
+        setattr(rec, k, v)
+    record_audit_log(
+        db,
+        actor_id=actor.id,
+        action="hr_update_learning_resource",
+        entity_type="hr_learning_resource",
+        entity_id=rec.id,
+    )
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+@router.delete("/learning-resources/{resource_id}")
+def delete_learning_resource(
+    resource_id: int,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    rec = db.query(HrLearningResource).filter(HrLearningResource.id == resource_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Learning resource not found.")
+    record_audit_log(
+        db,
+        actor_id=actor.id,
+        action="hr_delete_learning_resource",
+        entity_type="hr_learning_resource",
+        entity_id=rec.id,
+    )
+    db.delete(rec)
+    db.commit()
+    return {"deleted": True, "id": resource_id}
+
+
+# --- Exit & Offboarding ---
+
+_DEFAULT_OFFBOARDING_CHECKLIST = [
+    {"key": "handover", "label": "Project handover & code pushed to GitHub", "done": False},
+    {"key": "access", "label": "Revoke GitHub, Nextcloud & CRM credentials", "done": False},
+    {"key": "eval", "label": "Complete final mentor evaluation sign-off", "done": False},
+    {"key": "cert", "label": "Generate & share Internship Completion Certificate", "done": False},
+]
+
+
+class OffboardingCreate(BaseModel):
+    profile_id: int
+    exit_date: Optional[str] = None
+    reason: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class OffboardingUpdate(BaseModel):
+    exit_date: Optional[str] = None
+    reason: Optional[str] = None
+    checklist_json: Optional[list[dict]] = None
+    access_revoked: Optional[bool] = None
+    final_evaluation_signed: Optional[bool] = None
+    status: Optional[str] = None
+    notes: Optional[str] = None
+
+
+@router.get("/offboarding")
+def list_offboarding(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_hr_or_super_admin),
+):
+    profs = {p.id: p for p in db.query(HrProfile).all()}
+    rows = db.query(HrOffboardingRecord).order_by(HrOffboardingRecord.created_at.desc()).all()
+    out = []
+    for r in rows:
+        p = profs.get(r.profile_id)
+        out.append(
+            {
+                "id": r.id,
+                "profile_id": r.profile_id,
+                "profile_name": p.full_name if p else f"#{r.profile_id}",
+                "person_type": p.person_type if p else "intern",
+                "department": p.department if p else None,
+                "designation": p.designation if p else None,
+                "assigned_project": p.assigned_project if p else None,
+                "start_date": p.start_date if p else None,
+                "end_date": p.end_date if p else None,
+                "exit_date": r.exit_date,
+                "reason": r.reason,
+                "checklist_json": r.checklist_json or [],
+                "access_revoked": bool(r.access_revoked),
+                "final_evaluation_signed": bool(r.final_evaluation_signed),
+                "certificate_issued": bool(r.certificate_issued),
+                "certificate_issued_at": r.certificate_issued_at,
+                "status": r.status,
+                "notes": r.notes,
+            }
+        )
+    return out
+
+
+@router.post("/offboarding", status_code=status.HTTP_201_CREATED)
+def create_offboarding(
+    payload: OffboardingCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    _require_profile(db, payload.profile_id)
+    rec = HrOffboardingRecord(
+        profile_id=payload.profile_id,
+        exit_date=(payload.exit_date or "").strip() or None,
+        reason=(payload.reason or "").strip() or None,
+        notes=(payload.notes or "").strip() or None,
+        checklist_json=[dict(item) for item in _DEFAULT_OFFBOARDING_CHECKLIST],
+        status="initiated",
+        created_by=actor.id,
+    )
+    db.add(rec)
+    db.flush()
+    record_audit_log(
+        db,
+        actor_id=actor.id,
+        action="hr_create_offboarding",
+        entity_type="hr_offboarding",
+        entity_id=rec.id,
+    )
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+@router.patch("/offboarding/{record_id}")
+def update_offboarding(
+    record_id: int,
+    payload: OffboardingUpdate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    rec = db.query(HrOffboardingRecord).filter(HrOffboardingRecord.id == record_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Offboarding record not found.")
+    data = payload.model_dump(exclude_unset=True)
+    for k, v in data.items():
+        setattr(rec, k, v)
+    record_audit_log(
+        db,
+        actor_id=actor.id,
+        action="hr_update_offboarding",
+        entity_type="hr_offboarding",
+        entity_id=rec.id,
+    )
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+@router.post("/offboarding/{record_id}/issue-certificate")
+def issue_completion_certificate(
+    record_id: int,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_hr_or_super_admin),
+):
+    rec = db.query(HrOffboardingRecord).filter(HrOffboardingRecord.id == record_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Offboarding record not found.")
+    prof = _require_profile(db, rec.profile_id)
+    rec.certificate_issued = True
+    rec.certificate_issued_at = datetime.now(timezone.utc)
+    if rec.access_revoked and rec.final_evaluation_signed:
+        rec.status = "completed"
+    record_audit_log(
+        db,
+        actor_id=actor.id,
+        action="hr_issue_certificate",
+        entity_type="hr_offboarding",
+        entity_id=rec.id,
+    )
+    if prof.user_id and prof.user_id != actor.id:
+        send_notification(
+            db,
+            user_id=prof.user_id,
+            title="Completion certificate issued",
+            body=f"Your Internship / Experience Certificate has been issued by {actor.name}.",
+            category="hr",
+            link="/my-performance",
+            commit=False,
+        )
+    db.commit()
+    db.refresh(rec)
+    return {
+        "id": rec.id,
+        "certificate_issued": rec.certificate_issued,
+        "certificate_issued_at": rec.certificate_issued_at,
+        "profile_name": prof.full_name,
+        "person_type": prof.person_type,
+        "designation": prof.designation,
+        "department": prof.department,
+        "assigned_project": prof.assigned_project,
+        "start_date": prof.start_date,
+        "end_date": prof.end_date or rec.exit_date,
+    }
+
+
+# --- HR Reports & Analytics Summary ---
+
+@router.get("/reports/summary")
+def hr_reports_summary(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_hr_or_super_admin),
+):
+    profiles = db.query(HrProfile).all()
+    employees = [p for p in profiles if p.person_type == "employee"]
+    interns = [p for p in profiles if p.person_type == "intern"]
+    active_count = sum(1 for p in profiles if p.status == "active")
+
+    dept_counts: dict[str, int] = {}
+    for p in profiles:
+        d = (p.department or "Unassigned").strip() or "Unassigned"
+        dept_counts[d] = dept_counts.get(d, 0) + 1
+
+    attendance = db.query(HrAttendanceRecord).all()
+    present_att = sum(1 for a in attendance if a.status in ("present", "late", "checked_in"))
+    attendance_rate = round((present_att / len(attendance)) * 100, 1) if attendance else 0.0
+
+    leaves = db.query(HrLeaveRequest).all()
+    leave_by_status: dict[str, int] = {}
+    leave_by_type: dict[str, int] = {}
+    for lv in leaves:
+        leave_by_status[lv.status] = leave_by_status.get(lv.status, 0) + 1
+        leave_by_type[lv.leave_type] = leave_by_type.get(lv.leave_type, 0) + 1
+
+    candidates = db.query(HrCandidate).all()
+    stage_counts: dict[str, int] = {}
+    for c in candidates:
+        stage_counts[c.stage] = stage_counts.get(c.stage, 0) + 1
+
+    standups = db.query(DailyWorkLog).all()
+    verified_standups = sum(1 for s in standups if s.is_commit_verified)
+    total_standup_hours = round(sum(float(s.duration_hours or 0) for s in standups), 1)
+    standup_consistency = round((verified_standups / len(standups)) * 100, 1) if standups else 0.0
+
+    return {
+        "headcount": {
+            "total": len(profiles),
+            "employees": len(employees),
+            "interns": len(interns),
+            "active": active_count,
+            "inactive": len(profiles) - active_count,
+            "by_department": [{"label": k, "count": v} for k, v in sorted(dept_counts.items())],
+        },
+        "attendance": {
+            "total_records": len(attendance),
+            "present_count": present_att,
+            "attendance_rate_pct": attendance_rate,
+        },
+        "leaves": {
+            "total": len(leaves),
+            "by_status": [{"label": k, "count": v} for k, v in sorted(leave_by_status.items())],
+            "by_type": [{"label": k, "count": v} for k, v in sorted(leave_by_type.items())],
+        },
+        "recruitment": {
+            "total_candidates": len(candidates),
+            "by_stage": [{"label": k, "count": v} for k, v in sorted(stage_counts.items())],
+        },
+        "standups": {
+            "total_logs": len(standups),
+            "verified_logs": verified_standups,
+            "verification_rate_pct": standup_consistency,
+            "total_hours": total_standup_hours,
+        },
     }

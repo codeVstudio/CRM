@@ -27,17 +27,19 @@ export const ROLE_PERMISSIONS: Record<'super_admin' | 'admin' | 'hr' | 'user', P
   },
   hr: {
     modules: [
-      'home', 'my-team', 'daily-logs', 'tasks', 'activities', 'calendar',
-      'messages', 'files', 'notifications', 'search',
-      'hr-dashboard', 'hr-recruitment', 'hr-employees', 'hr-interns',
+      'home', 'my-team', 'daily-logs', 'projects', 'tasks', 'activities', 'calendar',
+      'messages', 'files', 'notifications', 'search', 'profile', 'settings',
+      'hr-dashboard', 'hr-people', 'hr-recruitment', 'hr-employees', 'hr-interns',
       'hr-onboarding', 'hr-attendance', 'hr-leave', 'hr-performance',
-      'hr-progress', 'hr-reports',
+      'hr-internships', 'hr-progress', 'hr-learning', 'hr-documents',
+      'hr-offboarding', 'hr-reports',
     ],
     canWrite: [
-      'daily-logs', 'tasks', 'activities', 'messages', 'files', 'hr_users',
-      'hr-dashboard', 'hr-recruitment', 'hr-employees', 'hr-interns',
+      'daily-logs', 'projects', 'tasks', 'activities', 'messages', 'files', 'hr_users',
+      'hr-dashboard', 'hr-people', 'hr-recruitment', 'hr-employees', 'hr-interns',
       'hr-onboarding', 'hr-attendance', 'hr-leave', 'hr-performance',
-      'hr-progress', 'hr-reports',
+      'hr-internships', 'hr-progress', 'hr-learning', 'hr-documents',
+      'hr-offboarding', 'hr-reports',
     ],
     hiddenFields: {
       deals: ['value'],
@@ -63,6 +65,36 @@ export const ROLE_PERMISSIONS: Record<'super_admin' | 'admin' | 'hr' | 'user', P
     },
   },
 };
+
+export const HR_WORKSPACE_MODULES = new Set([
+  'home',
+  'my-team',
+  'daily-logs',
+  'calendar',
+  'notifications',
+  'hr-dashboard',
+  'hr-people',
+  'hr-recruitment',
+  'hr-employees',
+  'hr-interns',
+  'hr-onboarding',
+  'hr-attendance',
+  'hr-leave',
+  'hr-performance',
+  'hr-internships',
+  'hr-progress',
+  'hr-learning',
+  'hr-documents',
+  'hr-offboarding',
+  'hr-reports',
+  'activities',
+  'projects',
+  'tasks',
+  'messages',
+  'files',
+  'profile',
+  'settings',
+]);
 
 export const SELF_SERVICE_USER_MODULES = new Set([
   'home',
@@ -173,6 +205,9 @@ export function canAccessModule(user: UserLike, moduleId: string): boolean {
   if (moduleId === 'my-team') return true;
   if (isSuperAdmin(user)) return true;
   const role = resolveRole(user);
+  if (role === 'hr' && HR_WORKSPACE_MODULES.has(moduleId)) {
+    return true;
+  }
   // Standard self-service workspace items are always available to user accounts
   if (role === 'user' && SELF_SERVICE_USER_MODULES.has(moduleId)) {
     if (moduleId === 'my-progress' && !isInternUser(user)) return false;

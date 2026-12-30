@@ -1,6 +1,16 @@
+import { useEffect, useState } from 'react';
 import { BookOpen, Code2, GitBranch, ShieldCheck, ExternalLink, Compass } from 'lucide-react';
+import { api } from '@/lib/api';
 import { PageHeader } from '@/components/layout';
 import { Card, CardContent, CardHeader, Badge } from '@/components/ui';
+
+interface PublishedResource {
+  id: number;
+  title: string;
+  category: string;
+  url?: string | null;
+  description?: string | null;
+}
 
 interface ResourceItem {
   title: string;
@@ -63,12 +73,54 @@ const RESOURCES: ResourceItem[] = [
 ];
 
 export function LearningResourcesPage() {
+  const [published, setPublished] = useState<PublishedResource[]>([]);
+
+  useEffect(() => {
+    void api
+      .get<PublishedResource[]>('/hr/learning-resources')
+      .then((res) => setPublished(Array.isArray(res) ? res : []))
+      .catch(() => setPublished([]));
+  }, []);
+
   return (
     <div className="space-y-6 pb-10">
       <PageHeader
         title="Learning & Resources"
         subtitle="Curated onboarding docs, coding standards, Git workflow guide, and helpful links."
       />
+
+      {published.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="text-sm font-semibold text-cv-text-secondary uppercase tracking-wider">
+            Published by HR
+          </h2>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {published.map((item) => (
+              <Card key={item.id}>
+                <CardHeader
+                  title={item.title}
+                  subtitle={item.description || undefined}
+                  icon={<BookOpen size={18} className="text-cv-primary" />}
+                  action={<Badge variant="success">{item.category}</Badge>}
+                />
+                {item.url && (
+                  <CardContent>
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-cv-primary hover:underline"
+                    >
+                      Open Resource
+                      <ExternalLink size={11} />
+                    </a>
+                  </CardContent>
+                )}
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {RESOURCES.map((res) => (

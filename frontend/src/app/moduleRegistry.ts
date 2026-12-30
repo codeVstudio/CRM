@@ -37,6 +37,8 @@ import {
   GitCommitHorizontal,
   BookOpen,
   UserCircle,
+  UserMinus,
+  FolderArchive,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -84,15 +86,20 @@ export const MODULE_REGISTRY: ModuleRegistryItem[] = [
   { id: 'ai-assist', label: 'AI Studio', path: '/ai-assist', group: 'AUTOMATION', icon: Sparkles, showInNav: true, keywords: 'assistant drafts summary' },
 
   { id: 'hr-dashboard', label: 'HR Dashboard', path: '/hr', group: 'HR WORKSPACE', icon: LayoutDashboard, showInNav: true, keywords: 'hr overview employees interns attendance leave' },
-  { id: 'hr-recruitment', label: 'Users', path: '/hr/users', group: 'HR WORKSPACE', icon: Users, showInNav: true, keywords: 'users roles employees interns candidates recruitment hiring staff' },
+  { id: 'hr-people', label: 'People Management', path: '/hr/people', group: 'HR WORKSPACE', icon: Users, showInNav: true, keywords: 'people directory interns employees accounts github repo mentor' },
+  { id: 'hr-recruitment', label: 'Recruitment & Hiring', path: '/hr/recruitment', group: 'HR WORKSPACE', icon: UserCheck, showInNav: true, keywords: 'candidates recruitment hiring openings interviews convert' },
   { id: 'hr-employees', label: 'Employees', path: '/hr/employees', group: 'HR WORKSPACE', icon: UserCheck, showInNav: false, keywords: 'directory profiles staff' },
   { id: 'hr-interns', label: 'Interns', path: '/hr/interns', group: 'HR WORKSPACE', icon: GraduationCap, showInNav: false, keywords: 'internship mentor cohort' },
   { id: 'hr-onboarding', label: 'Onboarding', path: '/hr/onboarding', group: 'HR WORKSPACE', icon: ClipboardCheck, showInNav: true, keywords: 'documents orientation checklist' },
-  { id: 'hr-attendance', label: 'Attendance', path: '/hr/attendance', group: 'HR WORKSPACE', icon: Clock, showInNav: true, keywords: 'present absent late checkin' },
-  { id: 'hr-leave', label: 'Leave', path: '/hr/leave', group: 'HR WORKSPACE', icon: CalendarOff, showInNav: true, keywords: 'pto requests approvals' },
-  { id: 'hr-performance', label: 'Performance', path: '/hr/performance', group: 'HR WORKSPACE', icon: Award, showInNav: true, keywords: 'evaluations ratings reviews' },
-  { id: 'hr-progress', label: 'Intern Progress', path: '/hr/internship-progress', group: 'HR WORKSPACE', icon: TrendingUp, showInNav: true, keywords: 'milestones mentor feedback' },
-  { id: 'hr-reports', label: 'HR Reports', path: '/hr/reports', group: 'HR WORKSPACE', icon: FileBarChart2, showInNav: true, keywords: 'hr analytics reports' },
+  { id: 'hr-attendance', label: 'Attendance & Time', path: '/hr/attendance', group: 'HR WORKSPACE', icon: Clock, showInNav: true, keywords: 'present absent late checkin export' },
+  { id: 'hr-leave', label: 'Leave & Holidays', path: '/hr/leave', group: 'HR WORKSPACE', icon: CalendarOff, showInNav: true, keywords: 'pto requests approvals holidays calendar' },
+  { id: 'hr-performance', label: 'Performance & Feedback', path: '/hr/performance', group: 'HR WORKSPACE', icon: Award, showInNav: true, keywords: 'evaluations ratings reviews feedback' },
+  { id: 'hr-internships', label: 'Internship Management', path: '/hr/internships', group: 'HR WORKSPACE', icon: GraduationCap, showInNav: true, keywords: 'intern cohort milestones progress completion' },
+  { id: 'hr-progress', label: 'Intern Progress', path: '/hr/internship-progress', group: 'HR WORKSPACE', icon: TrendingUp, showInNav: false, keywords: 'milestones mentor feedback' },
+  { id: 'hr-learning', label: 'Learning & Development', path: '/hr/learning', group: 'HR WORKSPACE', icon: BookOpen, showInNav: true, keywords: 'learning guides onboarding coding standards resources' },
+  { id: 'hr-documents', label: 'Employee Documents', path: '/hr/documents', group: 'HR WORKSPACE', icon: FolderArchive, showInNav: true, keywords: 'offer letters nda id proofs certificates nextcloud' },
+  { id: 'hr-offboarding', label: 'Exit & Offboarding', path: '/hr/offboarding', group: 'HR WORKSPACE', icon: UserMinus, showInNav: true, keywords: 'exit offboarding checklist certificate revocation' },
+  { id: 'hr-reports', label: 'HR Reports & Analytics', path: '/hr/reports', group: 'HR WORKSPACE', icon: FileBarChart2, showInNav: true, keywords: 'hr analytics reports headcount attendance standups' },
 
   // Self-service modules rendered inside the tailored Intern/Employee sidebar
   { id: 'my-attendance', label: 'Attendance', path: '/my-attendance', group: 'WORKSPACE', icon: Clock, showInNav: false, keywords: 'clock in out attendance log' },
