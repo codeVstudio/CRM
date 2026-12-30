@@ -82,8 +82,6 @@ function getHrSections(): NavSection[] {
       title: 'WORKSPACE',
       items: [
         { id: 'home', label: 'Pulse', path: '/', icon: byId('home').icon },
-        { id: 'my-team', label: 'My Team', path: '/my-team', icon: byId('my-team').icon },
-        { id: 'daily-logs', label: 'Daily Standup', path: '/daily-standup', icon: byId('daily-logs').icon },
         { id: 'calendar', label: 'Calendar', path: '/calendar', icon: byId('calendar').icon },
         { id: 'notifications', label: 'Notifications', path: '/notifications', icon: byId('notifications').icon },
       ],

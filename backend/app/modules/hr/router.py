@@ -821,6 +821,74 @@ def update_internship_progress(
 
 # --- HR Reports (real DB aggregates) ---
 
+@router.get("/reports/summary")
+def hr_reports_summary(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_hr_or_super_admin),
+):
+    profiles = db.query(HrProfile).all()
+    employees = [p for p in profiles if p.person_type == "employee"]
+    interns = [p for p in profiles if p.person_type == "intern"]
+    active_count = sum(1 for p in profiles if p.status == "active")
+
+    dept_counts: dict[str, int] = {}
+    for p in profiles:
+        d = (p.department or "Unassigned").strip() or "Unassigned"
+        dept_counts[d] = dept_counts.get(d, 0) + 1
+
+    attendance = db.query(HrAttendanceRecord).all()
+    present_att = sum(1 for a in attendance if a.status in ("present", "late", "checked_in"))
+    attendance_rate = round((present_att / len(attendance)) * 100, 1) if attendance else 0.0
+
+    leaves = db.query(HrLeaveRequest).all()
+    leave_by_status: dict[str, int] = {}
+    leave_by_type: dict[str, int] = {}
+    for lv in leaves:
+        leave_by_status[lv.status] = leave_by_status.get(lv.status, 0) + 1
+        leave_by_type[lv.leave_type] = leave_by_type.get(lv.leave_type, 0) + 1
+
+    candidates = db.query(HrCandidate).all()
+    stage_counts: dict[str, int] = {}
+    for c in candidates:
+        stage_counts[c.stage] = stage_counts.get(c.stage, 0) + 1
+
+    standups = db.query(DailyWorkLog).all()
+    verified_standups = sum(1 for s in standups if s.is_commit_verified)
+    total_standup_hours = round(sum(float(s.duration_hours or 0) for s in standups), 1)
+    standup_consistency = round((verified_standups / len(standups)) * 100, 1) if standups else 0.0
+
+    return {
+        "headcount": {
+            "total": len(profiles),
+            "employees": len(employees),
+            "interns": len(interns),
+            "active": active_count,
+            "inactive": len(profiles) - active_count,
+            "by_department": [{"label": k, "count": v} for k, v in sorted(dept_counts.items())],
+        },
+        "attendance": {
+            "total_records": len(attendance),
+            "present_count": present_att,
+            "attendance_rate_pct": attendance_rate,
+        },
+        "leaves": {
+            "total": len(leaves),
+            "by_status": [{"label": k, "count": v} for k, v in sorted(leave_by_status.items())],
+            "by_type": [{"label": k, "count": v} for k, v in sorted(leave_by_type.items())],
+        },
+        "recruitment": {
+            "total_candidates": len(candidates),
+            "by_stage": [{"label": k, "count": v} for k, v in sorted(stage_counts.items())],
+        },
+        "standups": {
+            "total_logs": len(standups),
+            "verified_logs": verified_standups,
+            "verification_rate_pct": standup_consistency,
+            "total_hours": total_standup_hours,
+        },
+    }
+
+
 @router.get("/reports/{report_type}")
 def hr_reports(
     report_type: str,
@@ -1755,74 +1823,4 @@ def issue_completion_certificate(
         "assigned_project": prof.assigned_project,
         "start_date": prof.start_date,
         "end_date": prof.end_date or rec.exit_date,
-    }
-
-
-# --- HR Reports & Analytics Summary ---
-
-@router.get("/reports/summary")
-def hr_reports_summary(
-    db: Session = Depends(get_db),
-    _: User = Depends(require_hr_or_super_admin),
-):
-    profiles = db.query(HrProfile).all()
-    employees = [p for p in profiles if p.person_type == "employee"]
-    interns = [p for p in profiles if p.person_type == "intern"]
-    active_count = sum(1 for p in profiles if p.status == "active")
-
-    dept_counts: dict[str, int] = {}
-    for p in profiles:
-        d = (p.department or "Unassigned").strip() or "Unassigned"
-        dept_counts[d] = dept_counts.get(d, 0) + 1
-
-    attendance = db.query(HrAttendanceRecord).all()
-    present_att = sum(1 for a in attendance if a.status in ("present", "late", "checked_in"))
-    attendance_rate = round((present_att / len(attendance)) * 100, 1) if attendance else 0.0
-
-    leaves = db.query(HrLeaveRequest).all()
-    leave_by_status: dict[str, int] = {}
-    leave_by_type: dict[str, int] = {}
-    for lv in leaves:
-        leave_by_status[lv.status] = leave_by_status.get(lv.status, 0) + 1
-        leave_by_type[lv.leave_type] = leave_by_type.get(lv.leave_type, 0) + 1
-
-    candidates = db.query(HrCandidate).all()
-    stage_counts: dict[str, int] = {}
-    for c in candidates:
-        stage_counts[c.stage] = stage_counts.get(c.stage, 0) + 1
-
-    standups = db.query(DailyWorkLog).all()
-    verified_standups = sum(1 for s in standups if s.is_commit_verified)
-    total_standup_hours = round(sum(float(s.duration_hours or 0) for s in standups), 1)
-    standup_consistency = round((verified_standups / len(standups)) * 100, 1) if standups else 0.0
-
-    return {
-        "headcount": {
-            "total": len(profiles),
-            "employees": len(employees),
-            "interns": len(interns),
-            "active": active_count,
-            "inactive": len(profiles) - active_count,
-            "by_department": [{"label": k, "count": v} for k, v in sorted(dept_counts.items())],
-        },
-        "attendance": {
-            "total_records": len(attendance),
-            "present_count": present_att,
-            "attendance_rate_pct": attendance_rate,
-        },
-        "leaves": {
-            "total": len(leaves),
-            "by_status": [{"label": k, "count": v} for k, v in sorted(leave_by_status.items())],
-            "by_type": [{"label": k, "count": v} for k, v in sorted(leave_by_type.items())],
-        },
-        "recruitment": {
-            "total_candidates": len(candidates),
-            "by_stage": [{"label": k, "count": v} for k, v in sorted(stage_counts.items())],
-        },
-        "standups": {
-            "total_logs": len(standups),
-            "verified_logs": verified_standups,
-            "verification_rate_pct": standup_consistency,
-            "total_hours": total_standup_hours,
-        },
     }
