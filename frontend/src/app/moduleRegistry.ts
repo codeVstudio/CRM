@@ -22,7 +22,7 @@ import {
   Bell,
   BarChart3,
   Users,
-  ShieldCheck,
+  KeyRound,
   Settings,
   Sparkles,
   UserCheck,
@@ -112,7 +112,7 @@ export const MODULE_REGISTRY: ModuleRegistryItem[] = [
   { id: 'profile', label: 'My Profile', path: '/profile', group: 'WORKSPACE', icon: UserCircle, showInNav: false, keywords: 'profile account avatar phone' },
 
   { id: 'team', label: 'Team & Capacity', path: '/team', group: 'ADMIN', icon: Users, showInNav: true, keywords: 'members utilization capacity' },
-  { id: 'admin', label: 'Admin & Security', path: '/users', group: 'ADMIN', icon: ShieldCheck, showInNav: true, keywords: 'rbac roles audit logs api keys' },
+  { id: 'admin', label: 'API Keys', path: '/admin/security', group: 'ADMIN', icon: KeyRound, showInNav: true, keywords: 'api keys security tokens backup' },
   { id: 'settings', label: 'Settings', path: '/settings', group: 'ADMIN', icon: Settings, showInNav: true, keywords: 'branding dim pipeline custom fields' },
 ];
 

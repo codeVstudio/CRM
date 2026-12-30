@@ -365,7 +365,7 @@ export function AdminSecurityPage({
     return (
       <div className="space-y-6 pb-10">
         <PageHeader
-          title="Admin & Security"
+          title="API Keys"
           subtitle="API keys management, 2FA enforcement overview, workspace export, and database backup."
           actions={
             superAdmin ? (

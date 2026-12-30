@@ -32,7 +32,7 @@ export const USER_DEFAULT_WALLPAPER_DIM = 80;
 function applyDim(dim: number) {
   if (typeof document === 'undefined') return;
   const user = useAuthStore.getState().user;
-  if (user && resolveRole(user) === 'user') {
+  if (user && resolveRole(user) !== 'super_admin') {
     document.documentElement.style.setProperty(
       '--wallpaper-dim',
       (USER_DEFAULT_WALLPAPER_DIM / 100).toFixed(2)
@@ -118,7 +118,7 @@ export const useUiStore = create<UiState>((set) => ({
     }),
   setWallpaperDim: (dim) => {
     const user = useAuthStore.getState().user;
-    if (user && resolveRole(user) === 'user') {
+    if (user && resolveRole(user) !== 'super_admin') {
       applyDim(USER_DEFAULT_WALLPAPER_DIM);
       return;
     }
@@ -127,13 +127,16 @@ export const useUiStore = create<UiState>((set) => ({
   },
   setBranding: ({ companyName, accentColor, wallpaperDim }) =>
     set((s) => {
-      if (typeof wallpaperDim === 'number') applyDim(wallpaperDim);
+      const user = useAuthStore.getState().user;
+      const canCustomizeDim = !user || resolveRole(user) === 'super_admin';
+      if (typeof wallpaperDim === 'number') applyDim(canCustomizeDim ? wallpaperDim : USER_DEFAULT_WALLPAPER_DIM);
       if (accentColor) applyAccent(accentColor);
       if (companyName) localStorage.setItem('codevstudio-company-name', companyName);
       return {
         companyName: companyName ?? s.companyName,
         accentColor: accentColor ?? s.accentColor,
-        wallpaperDim: typeof wallpaperDim === 'number' ? wallpaperDim : s.wallpaperDim,
+        wallpaperDim:
+          canCustomizeDim && typeof wallpaperDim === 'number' ? wallpaperDim : s.wallpaperDim,
       };
     }),
   addRecentItem: (item) =>

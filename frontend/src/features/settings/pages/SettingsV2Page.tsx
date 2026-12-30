@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Save, Plus, Lock } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useThemeStore } from '@/store/theme';
-import { useUiStore, USER_DEFAULT_WALLPAPER_DIM } from '@/store/ui';
+import { useUiStore } from '@/store/ui';
 import { useAuthStore } from '@/store/auth';
 import { resolveRole } from '@/lib/permissions';
 import { GoogleAuthenticatorCard } from '@/features/auth';
@@ -143,7 +143,7 @@ export function SettingsV2Page() {
             <Switch checked={theme === 'dark'} onChange={toggleTheme} />
           </div>
 
-          {isSuperAdmin ? (
+          {isSuperAdmin && (
             <>
               <div className="space-y-2">
                 <div className="flex justify-between text-sm">
@@ -168,16 +168,6 @@ export function SettingsV2Page() {
                 <Input label="Primary Accent Hex" type="color" value={accentDraft} onChange={(e) => setAccentDraft(e.target.value)} />
               </div>
             </>
-          ) : (
-            <div className="flex items-center justify-between py-2 border-t border-cv-border">
-              <div>
-                <p className="text-sm font-medium text-cv-text-primary">Wallpaper Dim Overlay</p>
-                <p className="text-xs text-cv-text-muted">Managed by Co-Founders for consistent readability.</p>
-              </div>
-              <span className="text-xs font-mono text-cv-primary px-2.5 py-1 rounded-lg bg-cv-primary-light border border-cv-primary-border">
-                {USER_DEFAULT_WALLPAPER_DIM}% (Company Default)
-              </span>
-            </div>
           )}
         </div>
       )}

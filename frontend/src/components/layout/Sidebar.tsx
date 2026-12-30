@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { PanelLeftClose, PanelLeftOpen, LogOut, X, Clock, ChevronUp, Search, KeyRound, Plug, ScrollText, type LucideIcon } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, LogOut, X, Clock, ChevronUp, Search, KeyRound, Plug, ScrollText, ShieldCheck, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
 import { useUiStore } from '@/store/ui';
@@ -203,8 +203,8 @@ function getSuperAdminSections(): NavSection[] {
       title: 'ADMINISTRATION',
       items: [
         { id: 'admin-users', label: 'User Accounts', path: '/admin/users', icon: byId('hr-people').icon },
-        { id: 'admin-security', label: 'Admin & Security', path: '/admin/security', icon: byId('admin').icon },
-        { id: 'admin-rbac', label: 'Roles & Permissions', path: '/admin/rbac', icon: KeyRound },
+        { id: 'admin-security', label: 'API Keys', path: '/admin/security', icon: KeyRound },
+        { id: 'admin-rbac', label: 'Roles & Permissions', path: '/admin/rbac', icon: ShieldCheck },
         { id: 'admin-audit-logs', label: 'Audit Logs', path: '/admin/audit-logs', icon: ScrollText },
         { id: 'admin-integrations', label: 'Integrations', path: '/admin/integrations', icon: Plug },
         { id: 'admin-settings', label: 'System Settings', path: '/admin/settings', icon: byId('settings').icon },

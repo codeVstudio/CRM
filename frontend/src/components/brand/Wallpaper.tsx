@@ -8,8 +8,8 @@ export function Wallpaper() {
   const user = useAuthStore((s) => s.user);
   const wallpaperDim = useUiStore((s) => s.wallpaperDim);
 
-  const isStandardUser = Boolean(user && resolveRole(user) === 'user');
-  const effectiveDim = isStandardUser ? USER_DEFAULT_WALLPAPER_DIM : Math.min(100, Math.max(0, wallpaperDim));
+  const isLockedRole = Boolean(user && resolveRole(user) !== 'super_admin');
+  const effectiveDim = isLockedRole ? USER_DEFAULT_WALLPAPER_DIM : Math.min(100, Math.max(0, wallpaperDim));
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
