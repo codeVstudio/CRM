@@ -1404,6 +1404,98 @@ def get_my_team(
     }
 
 
+@router.get("/our-teams")
+def get_our_teams(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_hr_or_super_admin),
+):
+    profiles = (
+        db.query(HrProfile)
+        .filter(HrProfile.status == "active")
+        .order_by(HrProfile.full_name.asc())
+        .all()
+    )
+    user_ids = [p.user_id for p in profiles if p.user_id]
+    users_map = (
+        {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()}
+        if user_ids
+        else {}
+    )
+
+    grouped: dict[str, dict] = {}
+    interns_count = 0
+    employees_count = 0
+
+    for p in profiles:
+        u = users_map.get(p.user_id) if p.user_id else None
+        is_intern = p.person_type == "intern"
+        if is_intern:
+            interns_count += 1
+        else:
+            employees_count += 1
+
+        raw_team = (p.team_name or "").strip()
+        label = raw_team if raw_team else "Unassigned Squad"
+        key = label.lower()
+
+        if key not in grouped:
+            grouped[key] = {
+                "team_name": label,
+                "is_unassigned": not bool(raw_team),
+                "projects_set": set(),
+                "mentors_set": set(),
+                "members": [],
+            }
+
+        if p.assigned_project and p.assigned_project.strip():
+            grouped[key]["projects_set"].add(p.assigned_project.strip())
+        if p.mentor_name and p.mentor_name.strip():
+            grouped[key]["mentors_set"].add(p.mentor_name.strip())
+
+        grouped[key]["members"].append(
+            {
+                "id": p.id,
+                "user_id": p.user_id,
+                "name": p.full_name,
+                "email": p.email,
+                "display_role": "Intern" if is_intern else "Employee",
+                "person_type": p.person_type,
+                "designation": p.designation,
+                "assigned_project": p.assigned_project,
+                "mentor_name": p.mentor_name,
+                "github_username": p.github_username or (u.github_username if u else None),
+            }
+        )
+
+    teams_out = []
+    named_team_count = 0
+    for g in grouped.values():
+        if not g["is_unassigned"]:
+            named_team_count += 1
+        teams_out.append(
+            {
+                "team_name": g["team_name"],
+                "is_unassigned": g["is_unassigned"],
+                "member_count": len(g["members"]),
+                "assigned_projects": sorted(g["projects_set"]),
+                "mentors": sorted(g["mentors_set"]),
+                "members": g["members"],
+            }
+        )
+
+    teams_out.sort(key=lambda t: (1 if t["is_unassigned"] else 0, t["team_name"].lower()))
+
+    return {
+        "summary": {
+            "total_teams": named_team_count,
+            "total_members": len(profiles),
+            "interns": interns_count,
+            "employees": employees_count,
+        },
+        "teams": teams_out,
+    }
+
+
 # --- Convert Candidate to Intern / Employee ---
 
 class ConvertCandidatePayload(BaseModel):

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { PanelLeftClose, PanelLeftOpen, LogOut, X, Clock, ChevronUp, Search, type LucideIcon } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, LogOut, X, Clock, ChevronUp, Search, KeyRound, Plug, ScrollText, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
 import { useUiStore } from '@/store/ui';
@@ -18,6 +18,7 @@ import { Avatar } from '@/components/ui/Avatar';
 
 interface NavSection {
   title: string;
+  badge?: string;
   items: Array<{ id: string; label: string; path: string; icon: LucideIcon }>;
 }
 
@@ -123,6 +124,104 @@ function getHrSections(): NavSection[] {
   ];
 }
 
+function getSuperAdminSections(): NavSection[] {
+  const byId = (id: string) => MODULE_REGISTRY.find((m) => m.id === id)!;
+  return [
+    {
+      title: 'WORKSPACE',
+      items: [
+        { id: 'home', label: 'Pulse', path: '/', icon: byId('home').icon },
+        { id: 'our-team', label: 'Our Team', path: '/our-team', icon: byId('our-team').icon },
+        { id: 'activity-logs', label: 'Activity Logs', path: '/activity-logs', icon: byId('activity-logs').icon },
+        { id: 'client-portal', label: 'Client Portal', path: '/client-portal', icon: byId('client-portal').icon },
+        { id: 'calendar', label: 'Calendar', path: '/calendar', icon: byId('calendar').icon },
+        { id: 'notifications', label: 'Notifications', path: '/notifications', icon: byId('notifications').icon },
+      ],
+    },
+    {
+      title: 'PEOPLE & HR',
+      badge: 'Full access',
+      items: [
+        { id: 'hr-dashboard', label: 'HR Dashboard', path: '/hr', icon: byId('hr-dashboard').icon },
+        { id: 'hr-people', label: 'People Management', path: '/hr/people', icon: byId('hr-people').icon },
+        { id: 'hr-recruitment', label: 'Recruitment & Hiring', path: '/hr/recruitment', icon: byId('hr-recruitment').icon },
+        { id: 'hr-onboarding', label: 'Onboarding', path: '/hr/onboarding', icon: byId('hr-onboarding').icon },
+        { id: 'hr-attendance', label: 'Attendance & Time', path: '/hr/attendance', icon: byId('hr-attendance').icon },
+        { id: 'hr-leave', label: 'Leave & Holidays', path: '/hr/leave', icon: byId('hr-leave').icon },
+        { id: 'hr-performance', label: 'Performance & Feedback', path: '/hr/performance', icon: byId('hr-performance').icon },
+        { id: 'hr-internships', label: 'Internship Management', path: '/hr/internships', icon: byId('hr-internships').icon },
+        { id: 'hr-learning', label: 'Learning & Development', path: '/hr/learning', icon: byId('hr-learning').icon },
+        { id: 'hr-documents', label: 'Employee Documents', path: '/hr/documents', icon: byId('hr-documents').icon },
+        { id: 'hr-offboarding', label: 'Exit & Offboarding', path: '/hr/offboarding', icon: byId('hr-offboarding').icon },
+        { id: 'hr-reports', label: 'HR Reports & Analytics', path: '/hr/reports', icon: byId('hr-reports').icon },
+      ],
+    },
+    {
+      title: 'CRM & SALES',
+      items: [
+        { id: 'leads', label: 'Leads', path: '/leads', icon: byId('leads').icon },
+        { id: 'companies', label: 'Clients & Companies', path: '/clients', icon: byId('companies').icon },
+        { id: 'contacts', label: 'Contacts', path: '/contacts', icon: byId('contacts').icon },
+        { id: 'deals', label: 'Sales Pipeline', path: '/pipeline', icon: byId('deals').icon },
+        { id: 'client-thread', label: 'Client Threads', path: '/threads', icon: byId('client-thread').icon },
+      ],
+    },
+    {
+      title: 'PROJECTS & DELIVERY',
+      items: [
+        { id: 'briefs', label: 'Project Briefs', path: '/briefs', icon: byId('briefs').icon },
+        { id: 'proposals', label: 'Proposals', path: '/proposals', icon: byId('proposals').icon },
+        { id: 'projects', label: 'Projects', path: '/projects', icon: byId('projects').icon },
+        { id: 'tasks', label: 'Tasks', path: '/tasks', icon: byId('tasks').icon },
+        { id: 'activities', label: 'Activities', path: '/activities', icon: byId('activities').icon },
+        { id: 'team', label: 'Team & Capacity', path: '/capacity', icon: byId('team').icon },
+      ],
+    },
+    {
+      title: 'CONTRACTS & FINANCE',
+      items: [
+        { id: 'contracts', label: 'Contracts', path: '/contracts', icon: byId('contracts').icon },
+        { id: 'finance', label: 'Finance', path: '/finance', icon: byId('finance').icon },
+        { id: 'retention', label: 'Retention & NPS', path: '/retention', icon: byId('retention').icon },
+      ],
+    },
+    {
+      title: 'COMMUNICATION & FILES',
+      items: [
+        { id: 'messages', label: 'Messages', path: '/messages', icon: byId('messages').icon },
+        { id: 'files', label: 'Files & Documents', path: '/files', icon: byId('files').icon },
+      ],
+    },
+    {
+      title: 'AUTOMATION & INTELLIGENCE',
+      items: [
+        { id: 'automations', label: 'Automations', path: '/automations', icon: byId('automations').icon },
+        { id: 'emails', label: 'Email Sequences', path: '/sequences', icon: byId('emails').icon },
+        { id: 'analytics', label: 'Analytics', path: '/analytics', icon: byId('analytics').icon },
+        { id: 'ai-assist', label: 'AI Studio', path: '/ai-studio', icon: byId('ai-assist').icon },
+      ],
+    },
+    {
+      title: 'ADMINISTRATION',
+      items: [
+        { id: 'admin-users', label: 'User Accounts', path: '/admin/users', icon: byId('hr-people').icon },
+        { id: 'admin-security', label: 'Admin & Security', path: '/admin/security', icon: byId('admin').icon },
+        { id: 'admin-rbac', label: 'Roles & Permissions', path: '/admin/rbac', icon: KeyRound },
+        { id: 'admin-audit-logs', label: 'Audit Logs', path: '/admin/audit-logs', icon: ScrollText },
+        { id: 'admin-integrations', label: 'Integrations', path: '/admin/integrations', icon: Plug },
+        { id: 'admin-settings', label: 'System Settings', path: '/admin/settings', icon: byId('settings').icon },
+      ],
+    },
+    {
+      title: 'ACCOUNT',
+      items: [
+        { id: 'profile', label: 'My Profile', path: '/profile', icon: byId('profile').icon },
+        { id: 'settings', label: 'Personal Settings', path: '/settings', icon: byId('settings').icon },
+      ],
+    },
+  ];
+}
+
 export function Sidebar({
   mobileOpen,
   setMobileOpen,
@@ -181,6 +280,7 @@ export function Sidebar({
   const role = resolveRole(user);
   const isStandardUser = role === 'user';
   const isHrRole = role === 'hr';
+  const isSuperAdminRole = role === 'super_admin';
   const isIntern = isInternUser(user);
   const roleLabel = getRoleDisplayLabel(user);
   const canOpenSettings = isStandardUser || isHrRole || isAdminOrSuperAdmin(user) || hasPermission(user, 'settings.view');
@@ -189,7 +289,9 @@ export function Sidebar({
     ? getUserSections(isIntern)
     : isHrRole
       ? getHrSections()
-      : GROUP_ORDER.map((group) => ({
+      : isSuperAdminRole
+        ? getSuperAdminSections()
+        : GROUP_ORDER.map((group) => ({
         title: group,
         items: MODULE_REGISTRY.filter(
           (m) => m.showInNav && m.group === group && canAccessModule(user, m.id)
@@ -338,8 +440,15 @@ export function Sidebar({
           {navSections.map((section) => (
             <div key={section.title} className="space-y-1">
               {!sidebarCollapsed && (
-                <div className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-cv-text-muted">
-                  {section.title}
+                <div className="px-2.5 flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-cv-text-muted">
+                    {section.title}
+                  </span>
+                  {section.badge && (
+                    <span className="px-1.5 py-0.5 rounded-md text-[9px] font-semibold bg-sky-500/15 text-sky-400 border border-sky-400/25 whitespace-nowrap">
+                      {section.badge}
+                    </span>
+                  )}
                 </div>
               )}
               {section.items.map((item) => {
@@ -454,6 +563,11 @@ export function Sidebar({
                   <span className="inline-flex items-center mt-1 px-2 py-0.5 rounded-md font-sans text-[11px] font-semibold tracking-wide bg-blue-50 text-blue-700 border border-blue-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-400/30 max-w-full truncate">
                     {roleLabel}
                   </span>
+                  {isSuperAdminRole && (
+                    <p className="text-[10px] text-cv-text-muted mt-1 truncate">
+                      Super Admin · Full CRM access
+                    </p>
+                  )}
                 </div>
                 <ChevronUp size={14} className="text-cv-text-muted shrink-0" />
               </>

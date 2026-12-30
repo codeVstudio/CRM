@@ -57,6 +57,8 @@ export interface ModuleRegistryItem {
 
 export const MODULE_REGISTRY: ModuleRegistryItem[] = [
   { id: 'home', label: 'Pulse', path: '/', group: 'WORKSPACE', icon: Home, shortcut: 'G H', showInNav: true, keywords: 'dashboard home pulse focus' },
+  { id: 'our-team', label: 'Our Team', path: '/our-team', group: 'WORKSPACE', icon: Users, showInNav: true, keywords: 'squads teams overview co-founder' },
+  { id: 'activity-logs', label: 'Activity Logs', path: '/activity-logs', group: 'WORKSPACE', icon: Activity, showInNav: true, keywords: 'global activity feed audit timeline' },
   { id: 'my-team', label: 'My Team', path: '/my-team', group: 'WORKSPACE', icon: Users, showInNav: true, keywords: 'team directory mentor teammates members' },
   { id: 'daily-logs', label: 'Daily Standup', path: '/daily-standup', group: 'WORKSPACE', icon: GitCommitHorizontal, showInNav: true, keywords: 'daily log standup github commits verification' },
   { id: 'client-portal', label: 'Client Portal', path: '/portal', group: 'WORKSPACE', icon: Globe, showInNav: true, keywords: 'portal client view' },

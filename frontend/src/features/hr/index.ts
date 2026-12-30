@@ -7,6 +7,7 @@ export { MyInternshipProgressPage } from './pages/MyInternshipProgressPage';
 export { MyPerformancePage } from './pages/MyPerformancePage';
 export { LearningResourcesPage } from './pages/LearningResourcesPage';
 export { MyTeamPage } from './pages/MyTeamPage';
+export { OurTeamPage } from './pages/OurTeamPage';
 export {
   HrPeoplePage,
   HrRecruitmentPage,

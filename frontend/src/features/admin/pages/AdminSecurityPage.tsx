@@ -37,13 +37,16 @@ interface AuditLogRow {
   created_at: string;
 }
 
-export function AdminSecurityPage() {
+export function AdminSecurityPage({ initialTab = 'users' }: { initialTab?: 'users' | 'audit' | 'keys' }) {
   const currentUser = useAuthStore((s) => s.user);
   const superAdmin = isSuperAdmin(currentUser);
   const adminOrAbove = isAdminOrSuperAdmin(currentUser);
   const pushToast = useToastStore((s) => s.push);
 
-  const [tab, setTab] = useState('users');
+  const [tab, setTab] = useState<string>(initialTab);
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
   const [users, setUsers] = useState<User[]>([]);
   const [roles, setRoles] = useState<RoleDefinition[]>([]);
   const [catalog, setCatalog] = useState<CatalogModule[]>([]);
