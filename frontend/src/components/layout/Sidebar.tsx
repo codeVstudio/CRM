@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { PanelLeftClose, PanelLeftOpen, LogOut, X, Clock, ChevronUp, Search, KeyRound, Plug, ScrollText, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, LogOut, X, ChevronUp, Search, KeyRound, Plug, ScrollText, ShieldCheck, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
 import { useUiStore } from '@/store/ui';
@@ -228,7 +228,7 @@ export function Sidebar({
   setMobileOpen: (open: boolean) => void;
 }) {
   const { user, logout } = useAuthStore();
-  const { sidebarCollapsed, toggleSidebar, recentItems, setCommandPaletteOpen } = useUiStore();
+  const { sidebarCollapsed, toggleSidebar, setCommandPaletteOpen } = useUiStore();
   const navigate = useNavigate();
   const location = useLocation();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -414,27 +414,6 @@ export function Sidebar({
 
         {/* Scrollable Nav */}
         <nav className="flex-1 overflow-y-auto px-2.5 py-4 space-y-5" aria-label="Primary navigation">
-          {/* Recent Section (Claude-style) */}
-          {!sidebarCollapsed && recentItems.length > 0 && (
-            <div className="space-y-1">
-              <div className="px-2.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-cv-text-muted">
-                <Clock size={11} />
-                <span>Recent</span>
-              </div>
-              {recentItems.slice(0, 4).map((rec) => (
-                <button
-                  key={rec.path}
-                  type="button"
-                  onClick={() => go(rec.path)}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs text-cv-text-secondary hover:bg-cv-surface-hover hover:text-cv-text-primary transition-colors cursor-pointer"
-                >
-                  <span className="truncate">{rec.label}</span>
-                  <span className="text-[10px] font-mono uppercase text-cv-text-muted">{rec.kind}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
           {navSections.map((section) => (
             <div key={section.title} className="space-y-1">
               {!sidebarCollapsed && (
