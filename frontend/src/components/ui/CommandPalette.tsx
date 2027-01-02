@@ -181,8 +181,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       aria-label="Command palette"
     >
       <div className="fixed inset-0 bg-black/40 backdrop-blur-[2px]" onClick={onClose} aria-hidden="true" />
-      <div className="relative z-10 w-full max-w-xl rounded-2xl cv-glass-strong shadow-2xl overflow-hidden">
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-cv-border">
+      <div className="relative z-10 w-[92vw] max-w-2xl rounded-2xl cv-glass-strong border border-cv-border shadow-2xl overflow-hidden">
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-cv-border">
           <Search size={18} className="text-cv-text-muted shrink-0" />
           <input
             type="text"
@@ -197,14 +197,14 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                 ? 'Search tasks, projects, or jump anywhere...'
                 : 'Search leads, clients, deals, invoices, or jump anywhere...'
             }
-            className="w-full bg-transparent text-sm text-cv-text-primary placeholder:text-cv-text-muted focus:outline-none"
+            className="w-full bg-transparent text-sm text-cv-text-primary placeholder:text-cv-text-muted border-0 outline-none shadow-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0"
           />
-          <kbd className="text-[11px] font-mono px-1.5 py-0.5 rounded border border-cv-border text-cv-text-muted">
+          <kbd className="text-[11px] font-mono px-2 py-1 rounded-lg border border-cv-border text-cv-text-muted shrink-0">
             ESC
           </kbd>
         </div>
 
-        <div className="max-h-80 overflow-y-auto p-2">
+        <div className="max-h-[60vh] overflow-y-auto py-2">
           {filtered.length === 0 ? (
             <div className="py-10 text-center text-sm text-cv-text-muted">
               No matching commands for &ldquo;{query}&rdquo;
@@ -219,7 +219,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                   onClose();
                 }}
                 onMouseEnter={() => setSelectedIndex(idx)}
-                className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left text-sm transition-colors cursor-pointer ${
+                className={`w-[calc(100%-1rem)] mx-2 my-0.5 flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-left text-sm transition-colors cursor-pointer ${
                   idx === selectedIndex
                     ? 'bg-cv-primary-light text-cv-primary'
                     : 'text-cv-text-primary hover:bg-cv-surface-hover'

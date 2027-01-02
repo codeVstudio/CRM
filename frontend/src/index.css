@@ -131,9 +131,11 @@ body {
   border-radius: var(--cv-radius-sm);
 }
 
-:focus-visible {
-  outline: 2px solid var(--cv-accent);
-  outline-offset: 2px;
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--cv-accent);
+    outline-offset: 2px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
