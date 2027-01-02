@@ -11,6 +11,7 @@ from app.db.models import User, HrProfile, DailyWorkLog, Project, Task, Activity
 from app.api import deps
 from app.common.notifications import notify_roles
 from app.core.config import settings
+from app.modules.hr.onboarding_sync import sync_onboarding_items_for_user
 from app.shared.rbac import resolve_user_role
 
 router = APIRouter()
@@ -170,6 +171,8 @@ def get_my_standup_context(
 ):
     proj, prof, repo = _resolve_assigned_project_and_repo(db, current_user)
     gh_username = _resolve_github_username(db, current_user)
+    if prof:
+        sync_onboarding_items_for_user(db, current_user, prof)
 
     tasks_q = (
         db.query(Task)

@@ -22,6 +22,7 @@ from app.db.models import (
     HrInternshipProgress,
 )
 from app.api import deps
+from app.modules.hr.onboarding_sync import sync_onboarding_items_for_user
 from app.shared.rbac import resolve_user_role
 
 router = APIRouter()
@@ -179,13 +180,13 @@ def get_pulse_feed(
             items.append({
                 "id": f"ob-{ob.id}",
                 "category": "onboarding",
-                "title": f"Onboarding: {ob.title}",
-                "client": profile_names.get(ob.profile_id, "New Hire"),
+                "title": f"Task: {ob.title}",
+                "client": profile_names.get(ob.profile_id, "Assignee"),
                 "client_id": ob.profile_id,
                 "meta": ob.due_date or "No due date",
-                "next_best_action": "Verify task completion and document submission",
-                "action_label": "Open Onboarding",
-                "target_path": "/hr/onboarding",
+                "next_best_action": "Verify task completion status",
+                "action_label": "Open Task Management",
+                "target_path": "/hr/task-management",
             })
 
         prog_rows = db.query(HrInternshipProgress).all()
@@ -227,6 +228,8 @@ def get_pulse_feed(
     # ==========================================================================
     own_profile = db.query(HrProfile).filter(HrProfile.user_id == current_user.id).first()
     person_type = own_profile.person_type if own_profile else None
+    if own_profile:
+        sync_onboarding_items_for_user(db, current_user, own_profile)
 
     my_tasks = (
         db.query(Task)

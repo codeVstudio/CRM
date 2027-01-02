@@ -182,7 +182,8 @@ function App() {
             <Route path="/hr/employees" element={<ModuleGuard moduleId="hr-employees"><HrSectionPage section="employees" /></ModuleGuard>} />
             <Route path="/hr/interns" element={<ModuleGuard moduleId="hr-interns"><HrSectionPage section="interns" /></ModuleGuard>} />
             <Route path="/hr/internships" element={<ModuleGuard moduleId="hr-internships"><HrSectionPage section="interns" /></ModuleGuard>} />
-            <Route path="/hr/onboarding" element={<ModuleGuard moduleId="hr-onboarding"><HrSectionPage section="onboarding" /></ModuleGuard>} />
+            <Route path="/hr/task-management" element={<ModuleGuard moduleId="hr-onboarding"><HrSectionPage section="onboarding" /></ModuleGuard>} />
+            <Route path="/hr/onboarding" element={<Navigate to="/hr/task-management" replace />} />
             <Route path="/hr/attendance" element={<ModuleGuard moduleId="hr-attendance"><HrSectionPage section="attendance" /></ModuleGuard>} />
             <Route path="/hr/leave" element={<ModuleGuard moduleId="hr-leave"><HrLeaveHolidaysPage /></ModuleGuard>} />
             <Route path="/hr/performance" element={<ModuleGuard moduleId="hr-performance"><HrSectionPage section="performance" /></ModuleGuard>} />

@@ -92,7 +92,7 @@ export const MODULE_REGISTRY: ModuleRegistryItem[] = [
   { id: 'hr-recruitment', label: 'Recruitment & Hiring', path: '/hr/recruitment', group: 'HR WORKSPACE', icon: UserCheck, showInNav: true, keywords: 'candidates recruitment hiring openings interviews convert' },
   { id: 'hr-employees', label: 'Employees', path: '/hr/employees', group: 'HR WORKSPACE', icon: UserCheck, showInNav: false, keywords: 'directory profiles staff' },
   { id: 'hr-interns', label: 'Interns', path: '/hr/interns', group: 'HR WORKSPACE', icon: GraduationCap, showInNav: false, keywords: 'internship mentor cohort' },
-  { id: 'hr-onboarding', label: 'Onboarding', path: '/hr/onboarding', group: 'HR WORKSPACE', icon: ClipboardCheck, showInNav: true, keywords: 'documents orientation checklist' },
+  { id: 'hr-onboarding', label: 'Task Management', path: '/hr/task-management', group: 'HR WORKSPACE', icon: ClipboardCheck, showInNav: true, keywords: 'task management assign tasks onboarding documents checklist' },
   { id: 'hr-attendance', label: 'Attendance & Time', path: '/hr/attendance', group: 'HR WORKSPACE', icon: Clock, showInNav: true, keywords: 'present absent late checkin export' },
   { id: 'hr-leave', label: 'Leave & Holidays', path: '/hr/leave', group: 'HR WORKSPACE', icon: CalendarOff, showInNav: true, keywords: 'pto requests approvals holidays calendar' },
   { id: 'hr-performance', label: 'Performance & Feedback', path: '/hr/performance', group: 'HR WORKSPACE', icon: Award, showInNav: true, keywords: 'evaluations ratings reviews feedback' },

@@ -811,6 +811,7 @@ class HrOnboardingItem(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     profile_id = Column(Integer, ForeignKey("hr_profiles.id"), nullable=False, index=True)
+    task_id = Column(Integer, ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True, index=True)
     title = Column(String, nullable=False)
     task_type = Column(String, default="task", nullable=False)  # task, document, orientation
     status = Column(String, default="pending", nullable=False)  # pending, in_progress, completed

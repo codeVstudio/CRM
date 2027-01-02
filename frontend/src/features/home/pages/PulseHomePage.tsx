@@ -227,7 +227,7 @@ const catConfig: Record<FeedCategory, { label: string; icon: React.ReactNode; pi
     pill: 'bg-cv-primary-light text-cv-primary border-cv-primary-border',
   },
   onboarding: {
-    label: 'Onboarding',
+    label: 'Task Management',
     icon: <ClipboardCheck size={13} />,
     pill: 'bg-cv-success-light text-cv-success border-cv-success/25',
   },
@@ -408,7 +408,7 @@ export function PulseHomePage() {
           <StatCard label="Present Today" value={s.today_present} onClick={() => navigate('/hr/attendance')} />
           <StatCard label="Absent / Late Today" value={`${s.today_absent} / ${s.today_late}`} onClick={() => navigate('/hr/attendance')} />
           <StatCard label="Pending Leaves" value={s.pending_leaves} onClick={() => navigate('/hr/leave')} />
-          <StatCard label="Pending Onboarding" value={s.pending_onboarding} onClick={() => navigate('/hr/onboarding')} />
+          <StatCard label="Pending Tasks" value={s.pending_onboarding} onClick={() => navigate('/hr/task-management')} />
           <StatCard label="Draft Evaluations" value={s.pending_evaluations} onClick={() => navigate('/hr/performance')} />
           <StatCard label="Avg Intern Progress" value={`${s.avg_internship_progress_pct}%`} onClick={() => navigate('/hr/progress')} />
         </section>

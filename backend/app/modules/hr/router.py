@@ -18,10 +18,17 @@ from app.db.models import (
     HrLearningResource,
     HrOffboardingRecord,
     DailyWorkLog,
+    Task,
 )
 from app.api import deps
 from app.common.notifications import notify_roles, send_notification
 from app.core import security
+from app.modules.hr.onboarding_sync import (
+    ONBOARDING_TO_TASK_STATUS,
+    parse_due_date,
+    resolve_project_for_profile,
+    sync_onboarding_items_for_user,
+)
 from app.shared.csv_utils import build_csv_string
 from app.shared.rbac import require_hr_or_super_admin, resolve_user_role
 from app.shared.audit import record_audit_log
@@ -480,7 +487,7 @@ def update_profile(
     return prof
 
 
-# --- Onboarding ---
+# --- Task Management (formerly Onboarding) ---
 
 @router.get("/onboarding")
 def list_onboarding(
@@ -497,6 +504,7 @@ def list_onboarding(
             "id": r.id,
             "profile_id": r.profile_id,
             "profile_name": names.get(r.profile_id, f"#{r.profile_id}"),
+            "task_id": r.task_id,
             "title": r.title,
             "task_type": r.task_type,
             "status": r.status,
@@ -508,17 +516,83 @@ def list_onboarding(
     ]
 
 
+@router.get("/my-onboarding")
+def get_my_onboarding(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+):
+    prof = _get_own_hr_profile(db, current_user)
+    if not prof:
+        return []
+    sync_onboarding_items_for_user(db, current_user, prof)
+    rows = (
+        db.query(HrOnboardingItem)
+        .filter(HrOnboardingItem.profile_id == prof.id)
+        .order_by(HrOnboardingItem.created_at.desc())
+        .all()
+    )
+    return [
+        {
+            "id": r.id,
+            "profile_id": r.profile_id,
+            "task_id": r.task_id,
+            "title": r.title,
+            "task_type": r.task_type,
+            "status": r.status,
+            "document_submitted": r.document_submitted,
+            "due_date": r.due_date,
+            "notes": r.notes,
+            "created_at": r.created_at,
+        }
+        for r in rows
+    ]
+
+
 @router.post("/onboarding", status_code=status.HTTP_201_CREATED)
 def create_onboarding(
     payload: OnboardingCreate,
     db: Session = Depends(get_db),
     actor: User = Depends(require_hr_or_super_admin),
 ):
-    _require_profile(db, payload.profile_id)
-    item = HrOnboardingItem(**payload.model_dump())
+    prof = _require_profile(db, payload.profile_id)
+    data = payload.model_dump()
+    clean_title = (data.get("title") or "").strip()
+    if not clean_title:
+        raise HTTPException(status_code=400, detail="Task title is required.")
+    data["title"] = clean_title
+
+    linked_task_id: Optional[int] = None
+    if prof.user_id:
+        proj = resolve_project_for_profile(db, prof)
+        linked_task = Task(
+            title=clean_title,
+            description=data.get("notes"),
+            status=ONBOARDING_TO_TASK_STATUS.get(data.get("status") or "pending", "todo"),
+            priority="medium",
+            due_date=parse_due_date(data.get("due_date")),
+            project_id=proj.id if proj else None,
+            company_id=(proj.company_id if proj else None) or actor.company_id,
+            creator_id=actor.id,
+            assigned_user_id=prof.user_id,
+        )
+        db.add(linked_task)
+        db.flush()
+        linked_task_id = linked_task.id
+
+    item = HrOnboardingItem(**data, task_id=linked_task_id)
     db.add(item)
     db.flush()
     record_audit_log(db, actor_id=actor.id, action="hr_create_onboarding", entity_type="hr_onboarding", entity_id=item.id)
+    if prof.user_id and prof.user_id != actor.id:
+        send_notification(
+            db,
+            user_id=prof.user_id,
+            title="New task assigned",
+            body=f"{actor.name} assigned you: {clean_title}",
+            category="task",
+            link="/tasks",
+            commit=False,
+        )
     db.commit()
     db.refresh(item)
     return item
@@ -533,9 +607,34 @@ def update_onboarding(
 ):
     item = db.query(HrOnboardingItem).filter(HrOnboardingItem.id == item_id).first()
     if not item:
-        raise HTTPException(status_code=404, detail="Onboarding item not found.")
-    for k, v in payload.model_dump(exclude_unset=True).items():
+        raise HTTPException(status_code=404, detail="Task item not found.")
+    updates = payload.model_dump(exclude_unset=True)
+    for k, v in updates.items():
         setattr(item, k, v)
+
+    linked_task: Optional[Task] = None
+    if item.task_id:
+        linked_task = db.query(Task).filter(Task.id == item.task_id).first()
+    else:
+        prof = db.query(HrProfile).filter(HrProfile.id == item.profile_id).first()
+        if prof and prof.user_id:
+            owner = db.query(User).filter(User.id == prof.user_id).first()
+            if owner:
+                sync_onboarding_items_for_user(db, owner, prof)
+                db.refresh(item)
+                if item.task_id:
+                    linked_task = db.query(Task).filter(Task.id == item.task_id).first()
+
+    if linked_task:
+        if "title" in updates and updates["title"]:
+            linked_task.title = str(updates["title"]).strip()
+        if "notes" in updates:
+            linked_task.description = updates["notes"]
+        if "due_date" in updates:
+            linked_task.due_date = parse_due_date(updates["due_date"])
+        if "status" in updates and updates["status"]:
+            linked_task.status = ONBOARDING_TO_TASK_STATUS.get(updates["status"], linked_task.status)
+
     record_audit_log(db, actor_id=actor.id, action="hr_update_onboarding", entity_type="hr_onboarding", entity_id=item.id)
     db.commit()
     db.refresh(item)

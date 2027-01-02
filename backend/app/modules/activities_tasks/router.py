@@ -4,9 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.db.database import get_db
-from app.db.models import Activity, Task, Deal, User
+from app.db.models import Activity, Task, Deal, User, HrOnboardingItem
 from app.api import deps
 from app.common.notifications import notify_roles, send_notification
+from app.modules.hr.onboarding_sync import TASK_TO_ONBOARDING_STATUS, sync_onboarding_items_for_user
 from app.shared.audit import record_audit_log
 from app.shared.rbac import require_permission, require_hr_or_super_admin, resolve_user_role
 
@@ -144,6 +145,7 @@ def list_tasks_v2(
 ):
     q = db.query(Task)
     if resolve_user_role(current_user) == "user":
+        sync_onboarding_items_for_user(db, current_user)
         q = q.filter(
             (Task.assigned_user_id == current_user.id)
             | (Task.creator_id == current_user.id)
@@ -287,6 +289,20 @@ def update_task_v2(
     for k in allowed_fields:
         if k in payload:
             setattr(t, k, payload[k])
+
+    linked_ob_items = db.query(HrOnboardingItem).filter(HrOnboardingItem.task_id == t.id).all()
+    if linked_ob_items:
+        for ob in linked_ob_items:
+            if "title" in payload and payload["title"]:
+                ob.title = str(payload["title"]).strip()
+            if "status" in payload and payload["status"] in TASK_TO_ONBOARDING_STATUS:
+                mapped = TASK_TO_ONBOARDING_STATUS[payload["status"]]
+                ob.status = mapped
+                if mapped == "completed":
+                    ob.document_submitted = True
+                elif mapped == "pending":
+                    ob.document_submitted = False
+
     record_audit_log(db, actor_id=user.id, action="update", entity_type="task", entity_id=t.id)
     if t.assigned_user_id and t.assigned_user_id != prev_assignee and t.assigned_user_id != user.id:
         send_notification(

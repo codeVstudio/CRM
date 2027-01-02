@@ -123,7 +123,7 @@ const SECTION_META: Record<HrSection, { title: string; subtitle: string; addLabe
   recruitment: { title: 'Recruitment & Candidates', subtitle: 'Track applicants, stages, interviews, and feedback.', addLabel: 'Add Candidate' },
   employees: { title: 'Employee Management', subtitle: 'Employee directory, profiles, status, and optional login account creation.', addLabel: 'Add Employee' },
   interns: { title: 'Intern Management', subtitle: 'Intern profiles, mentors, duration, progress, and linked login accounts.', addLabel: 'Add Intern' },
-  onboarding: { title: 'Onboarding', subtitle: 'Assign onboarding tasks and track submitted documents.', addLabel: 'Add Task' },
+  onboarding: { title: 'Task Management', subtitle: 'Assign tasks to interns and employees and track their completion status.', addLabel: 'Add Task' },
   attendance: { title: 'Attendance', subtitle: 'Record and review daily attendance for employees and interns.', addLabel: 'Record Attendance' },
   leave: { title: 'Leave Management', subtitle: 'Review, approve, or reject leave requests.', addLabel: 'Add Leave Request' },
   performance: { title: 'Performance & Evaluations', subtitle: 'Manage employee and intern performance evaluations.', addLabel: 'Add Evaluation' },
@@ -670,7 +670,7 @@ export function HrSectionPage({ section, embedded = false }: { section: HrSectio
 
             {section === 'onboarding' && (
               <>
-                <Input label="Task / Document Title" required value={form.title || ''} onChange={(e) => setField('title', e.target.value)} />
+                <Input label="Task Title" required value={form.title || ''} onChange={(e) => setField('title', e.target.value)} />
                 <Input type="date" label="Due Date" value={form.due_date || ''} onChange={(e) => setField('due_date', e.target.value)} />
               </>
             )}
