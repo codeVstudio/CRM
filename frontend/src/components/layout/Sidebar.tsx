@@ -530,9 +530,9 @@ export function Sidebar({
               <>
                 <div className="flex-1 text-left min-w-0">
                   <p className="text-xs font-semibold text-cv-text-primary truncate">{user.name}</p>
-                  <span className="inline-flex items-center mt-1 px-2 py-0.5 rounded-md font-sans text-[11px] font-semibold tracking-wide bg-blue-50 text-blue-700 border border-blue-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-400/30 max-w-full truncate">
+                  <p className="mt-0.5 font-sans text-xs font-medium text-slate-600 dark:text-sky-300 truncate">
                     {roleLabel}
-                  </span>
+                  </p>
                 </div>
                 <ChevronUp size={14} className="text-cv-text-muted shrink-0" />
               </>
