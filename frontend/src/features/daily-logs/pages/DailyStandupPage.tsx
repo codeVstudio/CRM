@@ -45,6 +45,10 @@ interface GitHubCommitItem {
 interface StandupTaskOption {
   id: number;
   title: string;
+  raw_title?: string;
+  is_subtask?: boolean;
+  parent_task_id?: number | null;
+  parent_title?: string | null;
   status: string;
   priority: string;
   project_id?: number | null;

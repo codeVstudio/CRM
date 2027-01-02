@@ -148,6 +148,9 @@ export interface TaskItem {
   project_id?: number | null;
   company_id?: number | null;
   deal_id?: number | null;
+  parent_task_id?: number | null;
+  parent_title?: string | null;
+  subtasks?: TaskItem[];
   assignee_id?: number | null;
   assignee_name?: string | null;
   created_at: string;

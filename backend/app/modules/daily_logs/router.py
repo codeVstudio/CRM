@@ -184,6 +184,36 @@ def get_my_standup_context(
         if proj_ids
         else {}
     )
+    parent_ids = {t.parent_task_id for t in active_tasks if t.parent_task_id}
+    parent_titles = (
+        {p.id: p.title for p in db.query(Task.id, Task.title).filter(Task.id.in_(parent_ids)).all()}
+        if parent_ids
+        else {}
+    )
+
+    # Group each parent task directly before its own subtasks for clear selection
+    subtasks_by_parent: dict[int, list[Task]] = {}
+    top_level: list[Task] = []
+    present_ids = {t.id for t in active_tasks}
+    orphan_subtasks: list[Task] = []
+    for t in active_tasks:
+        if t.parent_task_id is None:
+            top_level.append(t)
+        elif t.parent_task_id in present_ids:
+            subtasks_by_parent.setdefault(t.parent_task_id, []).append(t)
+        else:
+            orphan_subtasks.append(t)
+
+    ordered_tasks: list[Task] = []
+    for parent in top_level:
+        ordered_tasks.append(parent)
+        ordered_tasks.extend(
+            sorted(
+                subtasks_by_parent.get(parent.id, []),
+                key=lambda item: item.created_at or datetime.min.replace(tzinfo=timezone.utc),
+            )
+        )
+    ordered_tasks.extend(orphan_subtasks)
 
     return {
         "today_date_ist": datetime.now(_IST).strftime("%Y-%m-%d"),
@@ -194,13 +224,21 @@ def get_my_standup_context(
         "tasks": [
             {
                 "id": t.id,
-                "title": t.title,
+                "title": (
+                    f"{parent_titles[t.parent_task_id]} → {t.title}"
+                    if t.parent_task_id and t.parent_task_id in parent_titles
+                    else t.title
+                ),
+                "raw_title": t.title,
+                "is_subtask": bool(t.parent_task_id),
+                "parent_task_id": t.parent_task_id,
+                "parent_title": parent_titles.get(t.parent_task_id) if t.parent_task_id else None,
                 "status": t.status,
                 "priority": t.priority,
                 "project_id": t.project_id,
                 "project_name": proj_names.get(t.project_id) if t.project_id else None,
             }
-            for t in active_tasks
+            for t in ordered_tasks
         ],
     }
 

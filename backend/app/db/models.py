@@ -134,6 +134,7 @@ class Task(Base):
     project_id = Column(Integer, ForeignKey("projects.id"), nullable=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
     deal_id = Column(Integer, nullable=True)
+    parent_task_id = Column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=True, index=True)
     creator_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     assigned_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     
